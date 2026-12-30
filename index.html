@@ -157,8 +157,8 @@ const firstGradeDefs=[['listen','تمييز الحروف','🔤',L.length],['cas
 const firstGradeTotal=firstGradeDefs.reduce((n,r)=>n+r[3],0);
 
 function fullExamMenu(){
-const first=mode==='hala',total=first?firstGradeTotal:39,minutes=60,max=first?10:50;const invitation=first?raceInvite():'';
-g.innerHTML='<div class="center"><div class="bigletter" style="font-size:3.6rem">'+(first?'🔤':'🧩')+'</div><h2>'+player[mode]+'</h2><p>امتحان شامل واحد: '+total+' سؤالاً متتالية.</p><div class="record">مدة الامتحان: '+minutes+' دقيقة<br>العلامة النهائية: '+max+'<br>إجابة واحدة لكل سؤال. النتيجة عند انتهاء الامتحان كاملاً.</div></div>'+nameBox()+ (invitation?'<div class="race-card"><h3>🏆 دعوة إلى منافسة ثنائية</h3><p>سجّلي الاسم والشعبة، ثم انضمي وانتظري بدء الامتحان مع زميلتكِ.</p><button class="primary" id="raceJoin">انضمي للمنافسة</button><button class="secondary" id="raceSolo">العودة للامتحان الفردي</button></div>':'<button class="primary" id="examStart">ابدئي الامتحان الفردي</button>'+(first?'<div class="race-card"><h3>🏆 منافسة بين طالبين</h3><p>شارك رابط غرفة على واتساب، سجّلا الاسمين وابدآ معاً نفس الامتحان. الفائز بالأعلى علامة ثم الأسرع عند التعادل.</p><button class="primary" id="raceCreate">إنشاء غرفة منافسة</button></div>':''));
+const first=mode==='hala',total=first?firstGradeTotal:39,minutes=60,max=first?10:50;const invitation=raceInvite();
+g.innerHTML='<div class="center"><div class="bigletter" style="font-size:3.6rem">'+(first?'🔤':'🧩')+'</div><h2>'+player[mode]+'</h2><p>امتحان شامل واحد: '+total+' سؤالاً متتالية.</p><div class="record">مدة الامتحان: '+minutes+' دقيقة<br>العلامة النهائية: '+max+'<br>إجابة واحدة لكل سؤال. النتيجة عند انتهاء الامتحان كاملاً.</div></div>'+nameBox()+ (invitation?'<div class="race-card"><h3>🏆 دعوة إلى منافسة ثنائية</h3><p>سجّلي الاسم والشعبة، ثم انضمي وانتظري بدء الامتحان مع زميلتكِ.</p><button class="primary" id="raceJoin">انضمي للمنافسة</button><button class="secondary" id="raceSolo">العودة للامتحان الفردي</button></div>':'<button class="primary" id="examStart">ابدئي الامتحان الفردي</button>'+'<div class="race-card"><h3>🏆 منافسة بين طالبين</h3><p>شارك رابط غرفة على واتساب، سجّلا الاسمين وابدآ معاً نفس الامتحان. الفائز بالأعلى علامة ثم الأسرع عند التعادل.</p><button class="primary" id="raceCreate">إنشاء غرفة منافسة</button></div>');
 const solo=document.getElementById('examStart');if(solo)solo.onclick=()=>start('all');const create=document.getElementById('raceCreate');if(create)create.onclick=()=>ifIdentityRace('host');const join=document.getElementById('raceJoin');if(join)join.onclick=()=>ifIdentityRace('guest');const back=document.getElementById('raceSolo');if(back)back.onclick=leaveRace;document.getElementById('studentSection').onchange=e=>{document.getElementById('otherSection').hidden=e.target.value!=='أخرى'};
 }
 function firstGradeMenu(){fullExamMenu()}
@@ -377,22 +377,22 @@ function spellQuestion(){
 let race=null;
 const raceAPI='https://english-exam-race-sync.sana-8673.chatgpt.site/race';
 const raceBar=document.getElementById('raceBar');
-function raceInvite(){const value=new URL(location.href).searchParams.get('room')||'';return /^exam1-[0-9a-f]{32}$/.test(value)?value:''}
+function raceInvite(){const value=new URL(location.href).searchParams.get('room')||'',prefix=mode==='haneen'?'exam3-':'exam1-';return /^exam[13]-[0-9a-f]{32}$/.test(value)&&value.startsWith(prefix)?value:''}
 function raceToken(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
 function racePRNG(seed){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
-function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','30');url.searchParams.set('room',id);url.hash='grade1';return url.href}
+function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','31');url.searchParams.set('room',id);url.hash=id.startsWith('exam3-')?'grade3':'grade1';return url.href}
 function closeRace(){const old=race;race=null;raceRandom=null;raceBar.hidden=true;raceBar.textContent='';if(!old)return;clearInterval(old.countdown);clearInterval(old.pollTimer);clearTimeout(old.waitTimer);clearTimeout(old.startTimer);old.abort?.abort()}
-function leaveRace(){closeRace();let url=new URL(location.href);url.searchParams.delete('room');url.hash='grade1';history.replaceState(null,'',url.href);setup('grade1')}
+function leaveRace(){const grade=mode==='haneen'?'grade3':'grade1';closeRace();let url=new URL(location.href);url.searchParams.delete('room');url.hash=grade;history.replaceState(null,'',url.href);setup(grade)}
 function raceStatus(message,error=false){const el=document.getElementById('raceStatus');if(el){el.textContent=message;el.classList.toggle('race-error',error)}else if(race?.running){raceBar.hidden=false;raceBar.textContent=message}}
 function raceFail(message){if(!race)return;race.connected=false;clearTimeout(race.waitTimer);if(!race.running){clearInterval(race.countdown);clearTimeout(race.startTimer);raceStatus(message,true);document.getElementById('raceCount')?.replaceChildren();const retry=document.getElementById('raceRetry');if(retry)retry.hidden=false}else{raceStatus(message,true);updateRaceResult()}}
 function showRaceLobby(r){
-g.innerHTML='<div class="center"><h2>🏆 منافسة الصف الأول</h2><p>الطالب: <strong>'+esc(studentName)+'</strong></p><p>يبدأ الامتحان تلقائياً بعد اتصال الطالب الثاني. أبقيا هذه الصفحة مفتوحة.</p></div><div class="race-card"><p id="raceStatus" role="status">جارٍ الاتصال…</p><div id="raceCount" class="race-count center" aria-live="polite"></div><div id="inviteBox" hidden><label for="inviteLink">رابط دعوة الطالب الثاني</label><input id="inviteLink" readonly value="'+esc(raceLink(r.id))+'"><div class="race-actions"><button class="primary" id="raceShare">مشاركة رابط الدعوة</button><button class="secondary" id="raceCopy">نسخ الرابط</button></div><p id="raceShareInfo" class="small" aria-live="polite"></p></div><button id="raceRetry" class="secondary" hidden>حاول الاتصال مجدداً</button><button class="secondary" id="raceLeave">خروج إلى الامتحان الفردي</button></div>';
+g.innerHTML='<div class="center"><h2>🏆 منافسة '+esc(r.gradeLabel)+'</h2><p>الطالب: <strong>'+esc(studentName)+'</strong></p><p>يبدأ الامتحان تلقائياً بعد اتصال الطالب الثاني. أبقيا هذه الصفحة مفتوحة.</p></div><div class="race-card"><p id="raceStatus" role="status">جارٍ الاتصال…</p><div id="raceCount" class="race-count center" aria-live="polite"></div><div id="inviteBox" hidden><label for="inviteLink">رابط دعوة الطالب الثاني</label><input id="inviteLink" readonly value="'+esc(raceLink(r.id))+'"><div class="race-actions"><button class="primary" id="raceShare">مشاركة رابط الدعوة</button><button class="secondary" id="raceCopy">نسخ الرابط</button></div><p id="raceShareInfo" class="small" aria-live="polite"></p></div><button id="raceRetry" class="secondary" hidden>حاول الاتصال مجدداً</button><button class="secondary" id="raceLeave">خروج إلى الامتحان الفردي</button></div>';
 document.getElementById('raceLeave').onclick=leaveRace;
 document.getElementById('raceRetry').onclick=()=>{if(race===r){document.getElementById('raceRetry').hidden=true;raceStatus('جارٍ إعادة الاتصال…');raceConnect(r)}};
 const shareInfo=()=>document.getElementById('raceShareInfo');
 async function copy(){const link=raceLink(r.id);try{await navigator.clipboard.writeText(link);if(shareInfo())shareInfo().textContent='تم النسخ؛ أرسل الرابط لصديقك على واتساب.'}catch{let input=document.getElementById('inviteLink');if(input){input.focus();input.select()}if(shareInfo())shareInfo().textContent='انسخ الرابط المحدد وأرسله.'}}
 document.getElementById('raceCopy').onclick=copy;
-document.getElementById('raceShare').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'منافسة الصف الأول',text:'انضم إليّ لامتحان اللغة الإنجليزية',url:raceLink(r.id)});return}}catch(e){if(e.name==='AbortError')return}await copy()};
+document.getElementById('raceShare').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'منافسة '+r.gradeLabel,text:'انضم إليّ لامتحان اللغة الإنجليزية',url:raceLink(r.id)});return}}catch(e){if(e.name==='AbortError')return}await copy()};
 }
 
 function raceBytes(hex){return Uint8Array.from(hex.match(/../g),h=>parseInt(h,16))}
@@ -408,9 +408,9 @@ if(!result.ok)throw Error(data.error||'unavailable');if(race!==r)return null;
 data.offset=data.now-(started+Date.now())/2;return data
 }finally{clearTimeout(timeout)}}
 async function raceApply(r,data){
-if(race!==r||!data)return;r.connected=true;r.errors=0;r.remoteDone=Math.max(r.remoteDone,data.otherDone||0);
+if(race!==r||!data)return;r.connected=true;r.errors=0;r.remoteDone=Math.min(r.total,Math.max(r.remoteDone,data.otherDone||0));
 if(data.otherName&&!r.remoteName){try{r.remoteName=await decodeRaceName(r,data.otherName)}catch{r.remoteName='الطالب الآخر'}}
-if(data.otherResult)r.remoteResult=data.otherResult;
+if(data.otherResult&&data.otherResult.correct<=r.total&&data.otherResult.done<=r.total)r.remoteResult=data.otherResult;
 if(data.selfResult)r.resultSent=true;
 if(!r.startAt&&data.startAt){
 r.seed=data.seed;r.offset=data.offset;r.backendStartAt=data.startAt;raceCountdown(r,data.startAt-r.offset)
@@ -418,10 +418,10 @@ r.seed=data.seed;r.offset=data.offset;r.backendStartAt=data.startAt;raceCountdow
 if(r.running){renderRaceBar();updateRaceResult();if(r.localResult&&r.remoteResult&&r.resultSent){clearInterval(r.pollTimer)}}
 }
 async function ifIdentityRace(role){
-if(!readIdentity()||mode!=='hala')return;
+if(!readIdentity()||!['hala','haneen'].includes(mode))return;
 let invite=raceInvite();if(role==='guest'&&!invite)return;
 if(race)closeRace();
-const r=race={role,id:role==='host'?'exam1-'+raceToken():invite,token:raceToken(),connected:false,running:false,remoteName:'',remoteDone:0,localResult:null,remoteResult:null,resultSent:false,seed:null,offset:0,busy:false,errors:0};
+const first=mode==='hala';const r=race={role,gradeLabel:first?'الصف الأول':'الصف الثالث',total:selectionInfo('all')[1],max:first?10:50,id:role==='host'?(first?'exam1-':'exam3-')+raceToken():invite,token:raceToken(),connected:false,running:false,remoteName:'',remoteDone:0,localResult:null,remoteResult:null,resultSent:false,seed:null,offset:0,busy:false,errors:0};
 showRaceLobby(r);
 try{const raw=raceBytes(r.id.slice(6));r.key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);const input=new Uint8Array(16+4);input.set(raw);input.set(new TextEncoder().encode('race'),16);r.backendId=raceHex(await crypto.subtle.digest('SHA-256',input));r.encryptedName=await encodeRaceName(r,studentName);if(race===r)await raceConnect(r)}catch{if(race===r)raceFail('تعذّر تجهيز غرفة آمنة. افتح الرابط في متصفح حديث.')}
 }
@@ -437,11 +437,11 @@ function raceCountdown(r,at){
 if(race!==r||!Number.isFinite(at))return;clearTimeout(r.waitTimer);r.startAt=at;let tick=()=>{if(race!==r||r.running)return;const remaining=Math.max(0,at-Date.now());raceStatus('استعدّا! '+studentName+' و '+r.remoteName);const el=document.getElementById('raceCount');if(el)el.textContent=String(Math.ceil(remaining/1000));if(remaining<=0){clearInterval(r.countdown);r.running=true;raceRandom=racePRNG(r.seed);start('all');renderRaceBar()}};
 r.countdown=setInterval(tick,100);tick();
 }
-function renderRaceBar(){const r=race;if(!r?.running)return;raceBar.hidden=false;if(!r.connected){raceBar.textContent='⚠️ الاتصال متقطع؛ تُستأنف مزامنة المنافسة تلقائياً.';return}raceBar.textContent='🏆 '+studentName+' '+S.done+'/'+firstGradeTotal+'  •  '+r.remoteName+' '+(r.remoteResult?'أنهى الامتحان':r.remoteDone+'/'+firstGradeTotal)}
+function renderRaceBar(){const r=race;if(!r?.running)return;raceBar.hidden=false;if(!r.connected){raceBar.textContent='⚠️ الاتصال متقطع؛ تُستأنف مزامنة المنافسة تلقائياً.';return}raceBar.textContent='🏆 '+studentName+' '+S.done+'/'+r.total+'  •  '+r.remoteName+' '+(r.remoteResult?'أنهى الامتحان':r.remoteDone+'/'+r.total)}
 function raceProgress(){if(!race?.running)return;renderRaceBar();racePoll(race)}
 function raceFinish(elapsed){const r=race;if(!r?.running)return;r.localResult={correct:S.score,elapsed,done:S.done};racePoll(r);const panel=document.createElement('div');panel.id='raceResult';panel.className='race-card';g.firstElementChild?.prepend(panel);updateRaceResult();renderRaceBar()}
 function updateRaceResult(){const r=race,el=document.getElementById('raceResult');if(!r?.localResult||!el)return;const own=r.localResult,remote=r.remoteResult;
-const card=(name,result)=>'<div class="race-score"><span>'+esc(name)+'</span>'+(result?'<strong dir="ltr">'+(Math.round(result.correct/firstGradeTotal*100)/10)+'/10</strong><small>الصحيح: '+result.correct+'/'+firstGradeTotal+' • '+displayTime(result.elapsed)+'</small>':'<strong>…</strong><small>يواصل الامتحان</small>')+'</div>';
+const card=(name,result)=>'<div class="race-score"><span>'+esc(name)+'</span>'+(result?'<strong dir="ltr">'+(Math.round(result.correct/r.total*r.max*10)/10)+'/'+r.max+'</strong><small>الصحيح: '+result.correct+'/'+r.total+' • '+displayTime(result.elapsed)+'</small>':'<strong>…</strong><small>يواصل الامتحان</small>')+'</div>';
 let title='بانتظار نتيجة الطالب الآخر';if(remote){let winner=own.correct===remote.correct?(own.elapsed===remote.elapsed?0:own.elapsed<remote.elapsed?1:-1):own.correct>remote.correct?1:-1;title=winner===0?'🤝 تعادل!':winner===1?'🏆 فزت بالمنافسة!':'🏆 الفائز: '+r.remoteName}else if(!r.connected)title='الاتصال متقطع؛ جارٍ انتظار نتيجة المنافس';
 el.innerHTML='<h3>'+esc(title)+'</h3><div class="race-grid">'+card(studentName,own)+card(r.remoteName||'الطالب الثاني',remote)+'</div><p class="small">الفوز حسب عدد الإجابات الصحيحة، ثم الوقت الأسرع عند تساوي العلامة.</p>';
 }
