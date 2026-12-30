@@ -46,7 +46,7 @@
 @keyframes partyBurst{0%{opacity:0;transform:translate(0,0) rotate(0)}12%{opacity:1}80%{opacity:.9}100%{opacity:0;transform:translate(var(--dx),var(--dy)) rotate(var(--rot))}}
 @keyframes popStar{0%,32%{opacity:0;transform:scale(.3)}44%{opacity:1;transform:scale(1.3)}100%{opacity:0;transform:scale(.8)}}
 @media(prefers-reduced-motion:reduce){.answer-fx.wrong::before,.answer-fx.right::before{animation:none;opacity:.22}.answer-fx .balloon,.answer-fx .confetti-piece,.answer-fx .pop-star{display:none}}
-</style></head><body><main><header><h1>مغامرة التعلّم 🌈</h1><span class="mark english">ABC</span></header><div class="themebar"><button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false">🌙 الوضع الليلي</button></div><nav class="nav" aria-label="الألعاب"><a href="#grade1" data-player="grade1">الصف الأول</a><a href="#grade3" data-player="grade3">الصف الثالث</a></nav><div id="examclock" class="examclock" hidden><span id="timerStudent"></span><span>الوقت المتبقي ⏱️ <strong id="timerDigits">00:00</strong></span></div><div id="raceBar" class="racebar" hidden aria-live="polite"></div><div id="game" class="card"></div><div id="examEnd" class="exam-end" hidden><button type="button" class="danger" id="endExam" aria-expanded="false" aria-controls="endConfirm">إنهاء الامتحان</button><div class="end-confirm" id="endConfirm" hidden role="group" aria-label="تأكيد إنهاء الامتحان"><p>هل تريد إنهاء الامتحان الآن؟ ستظهر النتيجة النهائية، وتُحسب الأسئلة التي لم تجب عنها دون علامة.</p><div class="end-confirm-actions"><button type="button" class="secondary" id="cancelEnd">متابعة الامتحان</button><button type="button" class="danger" id="confirmEnd">نعم، إنهاء الامتحان</button></div></div></div><p class="homefoot">تدرّبي بهدوء وثقي بقدراتكِ 💜</p></main><div id="answerFx" class="answer-fx" aria-hidden="true" hidden></div>
+</style></head><body><main><header><h1>مغامرة التعلّم 🌈</h1><span class="mark english">ABC</span></header><div class="themebar" style="gap:8px;flex-wrap:wrap"><button type="button" id="musicToggle" class="theme-toggle" aria-pressed="true" aria-label="كتم موسيقى الامتحان">🎵 الموسيقى: تشغيل</button><button type="button" id="themeToggle" class="theme-toggle" aria-pressed="false">🌙 الوضع الليلي</button></div><nav class="nav" aria-label="الألعاب"><a href="#grade1" data-player="grade1">الصف الأول</a><a href="#grade3" data-player="grade3">الصف الثالث</a></nav><div id="examclock" class="examclock" hidden><span id="timerStudent"></span><span>الوقت المتبقي ⏱️ <strong id="timerDigits">00:00</strong></span></div><div id="raceBar" class="racebar" hidden aria-live="polite"></div><div id="game" class="card"></div><div id="examEnd" class="exam-end" hidden><button type="button" class="danger" id="endExam" aria-expanded="false" aria-controls="endConfirm">إنهاء الامتحان</button><div class="end-confirm" id="endConfirm" hidden role="group" aria-label="تأكيد إنهاء الامتحان"><p>هل تريد إنهاء الامتحان الآن؟ ستظهر النتيجة النهائية، وتُحسب الأسئلة التي لم تجب عنها دون علامة.</p><div class="end-confirm-actions"><button type="button" class="secondary" id="cancelEnd">متابعة الامتحان</button><button type="button" class="danger" id="confirmEnd">نعم، إنهاء الامتحان</button></div></div></div><p class="homefoot">تدرّبي بهدوء وثقي بقدراتكِ 💜</p></main><div id="answerFx" class="answer-fx" aria-hidden="true" hidden></div>
 <script>
 (()=>{
 const L=['A','C','D','F','H','I','K','L','O','P','T'];
@@ -116,8 +116,48 @@ let S={}, mode='',studentName='',studentSection='',examDeadline=0,examStarted=0,
 const player={hala:'الصف الأول – امتحان اللغة الإنجليزية',haneen:'الصف الثالث – امتحان اللغة الإنجليزية'};
 
 let speechToken=0, pauseTimer=null, audioCtx;
+
+/* Original, low-volume game music, with a different arrangement for each model.
+   Uses the same local Web Audio setup as answer signals; no external music or network calls. */
+let musicEnabled=true,musicTimer=null,musicBus=null,musicNext=0,musicStep=0,musicDuckUntil=0,musicGainTarget=-1,musicModel='1';
+const musicArrangements={
+ '1':{bpm:124,roots:[60,69,65,67],motif:[0,null,4,7,null,9,7,4],alt:[2,4,null,7,9,null,7,2],wave:'triangle'},
+ '2':{bpm:134,roots:[62,67,59,69],motif:[7,4,null,2,4,9,null,7],alt:[0,2,7,null,4,2,9,null],wave:'sine'},
+ '3':{bpm:140,roots:[65,60,67,69],motif:[0,7,4,null,9,7,null,2],alt:[4,2,null,7,0,9,4,null],wave:'triangle'},
+ 'all':{bpm:128,roots:[60,65,69,67],motif:[4,7,null,9,7,4,2,null],alt:[0,null,2,7,4,null,9,7],wave:'sine'}
+};
+function audioReady(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return false;audioCtx=audioCtx||new C();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});return true}catch{return false}}
+function musicUpdateGain(){if(!musicBus||!audioCtx)return;let speaking=false;try{speaking=!!(window.speechSynthesis&&(speechSynthesis.speaking||speechSynthesis.pending))}catch{}const value=document.hidden?0:((speaking||Date.now()<musicDuckUntil)?0.10:1)*.075;if(value!==musicGainTarget){musicGainTarget=value;musicBus.gain.setTargetAtTime(value,audioCtx.currentTime,.075)}}
+function duckMusic(ms=1600){musicDuckUntil=Math.max(musicDuckUntil,Date.now()+ms);musicUpdateGain()}
+function musicTone(midi,time,dur,vol,wave){
+ if(!musicBus||!audioCtx)return;const o=audioCtx.createOscillator(),v=audioCtx.createGain();o.type=wave;o.frequency.value=440*Math.pow(2,(midi-69)/12);v.gain.setValueAtTime(.0001,time);v.gain.exponentialRampToValueAtTime(vol,time+.012);v.gain.exponentialRampToValueAtTime(.0001,time+dur);o.connect(v);v.connect(musicBus);o.start(time);o.stop(time+dur+.02);
+}
+function tickMusic(){
+ if(!musicBus||!audioCtx||!musicEnabled)return;musicUpdateGain();if(audioCtx.state!=='running')return;
+ const a=musicArrangements[musicModel]||musicArrangements['all'],stepSec=30/(a.bpm+(mode==='haneen'?4:0)),now=audioCtx.currentTime;
+ if(musicNext<now-.12)musicNext=now+.045;
+ for(let limit=0;limit<8&&musicNext<now+.22;limit++){
+  const bar=Math.floor(musicStep/8)%8,beat=musicStep%8,root=a.roots[bar%4],minor=[69,59].includes(root),motif=bar>=4?a.alt:a.motif,note=motif[beat],shift=mode==='haneen'?2:0,t=musicNext;
+  if(note!==null){const interval=minor&&note===4?3:note;musicTone(root+12+interval+shift,t,stepSec*.81,.38,a.wave)}
+  if(beat===0||beat===4){musicTone(root-12+shift,t,stepSec*1.6,.44,'triangle');musicTone(root-24+shift,t,.13,.23,'sine')}
+  if(beat===2||beat===6){musicTone(root+shift,t,stepSec*.73,.20,'sine');musicTone(root+(minor?3:4)+shift,t,stepSec*.65,.16,'triangle');musicTone(root+7+shift,t,stepSec*.56,.13,'sine')}
+  if(beat%2===1)musicTone(99,t,.035,.075,'sine');
+  musicStep=(musicStep+1)%64;musicNext+=stepSec;
+ }
+}
+function stopMusic(){
+ clearInterval(musicTimer);musicTimer=null;const bus=musicBus;musicBus=null;musicGainTarget=-1;musicDuckUntil=0;if(bus&&audioCtx){try{bus.gain.setTargetAtTime(.0001,audioCtx.currentTime,.035);setTimeout(()=>{try{bus.disconnect()}catch{}},350)}catch{}}
+}
+function startMusic(model){stopMusic();musicModel=safeModel(model,'all');if(!musicEnabled||!audioReady())return;try{musicBus=audioCtx.createGain();musicBus.gain.value=.0001;musicBus.connect(audioCtx.destination);musicNext=audioCtx.currentTime+.06;musicStep=0;musicTimer=setInterval(tickMusic,95);tickMusic()}catch{stopMusic()}}
+function initMusic(){
+ const b=document.getElementById('musicToggle');try{musicEnabled=localStorage.getItem('english-exam-music')!=='off'}catch{}
+ function show(){b.textContent=musicEnabled?'🎵 الموسيقى: تشغيل':'🔇 الموسيقى: إيقاف';b.setAttribute('aria-pressed',String(musicEnabled));b.setAttribute('aria-label',musicEnabled?'كتم موسيقى الامتحان':'تشغيل موسيقى الامتحان')}
+ show();b.onclick=()=>{musicEnabled=!musicEnabled;try{localStorage.setItem('english-exam-music',musicEnabled?'on':'off')}catch{};show();if(!musicEnabled)stopMusic();else{audioReady();if(S.started&&!examEnded&&examDeadline)startMusic(S.model)}};
+ document.addEventListener('visibilitychange',musicUpdateGain);window.addEventListener('pagehide',stopMusic);
+}
+
 function stopSpeech(){speechToken++;clearTimeout(pauseTimer);if('speechSynthesis' in window)try{speechSynthesis.cancel()}catch{}}
-function speak(s){if(!('speechSynthesis' in window))return false;try{
+function speak(s){if(!('speechSynthesis' in window))return false;duckMusic(1600);try{
 stopSpeech();const token=speechToken;const parts=String(s).split(/_{2,}/);const voice=speechSynthesis.getVoices().find(v=>v.lang==='en-US')||speechSynthesis.getVoices().find(v=>v.lang.startsWith('en'));
 const read=i=>{if(token!==speechToken||i>=parts.length)return;let phrase=parts[i].trim();const after=()=>{if(token!==speechToken)return;if(i+1<parts.length)pauseTimer=setTimeout(()=>read(i+1),330)};if(!phrase){after();return}const u=new SpeechSynthesisUtterance(phrase);u.lang='en-US';u.rate=.72;u.volume=.75;if(voice)u.voice=voice;u.onend=after;u.onerror=()=>{};speechSynthesis.speak(u)};read(0);return true
 }catch{return false}}
@@ -153,7 +193,7 @@ function thirdInstruction(q){
  return 'اقرئي الجملة واختاري الكلمة المناسبة للفراغ.';
 }
 
-function signal(ok){answerFX(ok);
+function signal(ok){answerFX(ok);duckMusic(ok?1250:1000);
 stopSpeech();try{if(!ok&&navigator.vibrate)navigator.vibrate([110,45,100])}catch{}
 try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;audioCtx=audioCtx||new C();if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});const t=audioCtx.currentTime;
 
@@ -172,7 +212,7 @@ if(!ok){g.classList.remove('shake');void g.offsetWidth;g.classList.add('shake')}
 function enableWordTaps(node){if(!node||node.dataset.wordsReady)return;node.dataset.wordsReady='yes';let txt=node.textContent;node.textContent='';let chunks=txt.split(/([A-Za-z]+(?:[’'-][A-Za-z]+)*)/);chunks.forEach((part,i)=>{if(!part)return;if(i%2){const b=document.createElement('button');b.type='button';b.className='spoken-word';b.textContent=part;b.title='استمعي إلى '+part;b.onclick=()=>speak(part);node.appendChild(b)}else node.appendChild(document.createTextNode(part))})}
 let pictureUtterances=[];
 function speakPicture(ar,en){
- if(!('speechSynthesis' in window))return false;
+ if(!('speechSynthesis' in window))return false;duckMusic(3500);
  try{stopSpeech();const token=speechToken;const voices=speechSynthesis.getVoices();pictureUtterances=[];
  for(const [text,lang,rate] of [[ar,'ar',.84],[en,'en-US',.72]]){
   if(!text)continue;const u=new SpeechSynthesisUtterance(text);u.lang=lang;u.rate=rate;u.volume=.8;
@@ -274,10 +314,10 @@ bindChoices(q.answer,opts,()=>{S.i++;firstGradeQuestion()},firstAuditPrompt(q),f
 if(S.i===S.order.length-1)document.getElementById('next').textContent='النتيجة';
 }
 
-function setup(chosen){clearAnswerFX();closeRace();stopSpeech();let requested=chosen||location.hash.slice(1)||'';mode=['grade1','hala','shahd'].includes(requested)?'hala':['grade3','haneen'].includes(requested)?'haneen':'';stopTimer();examEnded=false;document.querySelector('.nav').style.display=mode?'none':'flex';document.querySelector('header h1').textContent=mode?player[mode]:'مغامرة التعلّم 🌈';document.title=mode?player[mode]:'مغامرة التعلّم | ألعاب إنجليزية';document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.player===(mode==='hala'?'grade1':mode==='haneen'?'grade3':'')));if(!player[mode]){g.innerHTML='<div class="center"><h2>اختاروا لعبتكم!</h2><p>كل لعبة بسيطة ولها علامة من عشرة.</p></div><div class="homegrid"><a class="game-link" href="#grade1" data-player="grade1"><span class="icon">🔤</span><span><strong>الصف الأول – امتحان اللغة الإنجليزية</strong><br>الحروف والأرقام والكلمات وIn/On • '+firstGradeTotal+' سؤالاً</span></a><a class="game-link" href="#grade3" data-player="grade3"><span class="icon">🧩</span><span><strong>الصف الثالث – امتحان اللغة الإنجليزية</strong><br>9 تمارين • اختبار شامل 39 سؤالاً</span></a></div>';return}
+function setup(chosen){stopMusic();clearAnswerFX();closeRace();stopSpeech();let requested=chosen||location.hash.slice(1)||'';mode=['grade1','hala','shahd'].includes(requested)?'hala':['grade3','haneen'].includes(requested)?'haneen':'';stopTimer();examEnded=false;document.querySelector('.nav').style.display=mode?'none':'flex';document.querySelector('header h1').textContent=mode?player[mode]:'مغامرة التعلّم 🌈';document.title=mode?player[mode]:'مغامرة التعلّم | ألعاب إنجليزية';document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('active',a.dataset.player===(mode==='hala'?'grade1':mode==='haneen'?'grade3':'')));if(!player[mode]){g.innerHTML='<div class="center"><h2>اختاروا لعبتكم!</h2><p>كل لعبة بسيطة ولها علامة من عشرة.</p></div><div class="homegrid"><a class="game-link" href="#grade1" data-player="grade1"><span class="icon">🔤</span><span><strong>الصف الأول – امتحان اللغة الإنجليزية</strong><br>الحروف والأرقام والكلمات وIn/On • '+firstGradeTotal+' سؤالاً</span></a><a class="game-link" href="#grade3" data-player="grade3"><span class="icon">🧩</span><span><strong>الصف الثالث – امتحان اللغة الإنجليزية</strong><br>9 تمارين • اختبار شامل 39 سؤالاً</span></a></div>';return}
 S={selection:'all',started:false,audit:[],score:0,firstCorrect:0,secondCorrect:0,zero:0,attempts:0,done:0,total:mode==='haneen'?pairs.length+pronouns.length+frequency.length+alwaysNever.length+clocks.length+hobbies.length+spelling.length+placesPairs.length+presentContinuous.length:firstGradeTotal,stage:0,i:0,wrong:false,answered:false,results:[0,0,0,0,0,0,0,0]};if(mode==='haneen'){fullExamMenu();return}if(mode==='hala'){firstGradeMenu();return}g.innerHTML='<div class="center"><div class="bigletter" style="font-size:4rem">'+(mode==='hala'?'🔤':mode==='haneen'?'🧩':'🦋')+'</div><h2>'+player[mode]+'</h2><p>'+(mode==='hala'?'اختاري الحرف الصحيح ثم طابقي الحروف الكبيرة والصغيرة. 22 سؤالاً بعلامة من عشرة.':mode==='shahd'?'اختاري الحرف الصغير الذي يطابق الكبير، أو الكبير الذي يطابق الصغير.':'وصّلي الجمل، ثم أكملي الضمائر وكلمات التكرار.')+'</p><p class="hint">العلامة من 10. نحسب الإجابة الصحيحة من المحاولة الأولى.</p><button class="primary" id="start">ابدئي اللعب</button></div>';document.getElementById('start').onclick=start}
 function readIdentity(){const input=document.getElementById('studentName');if(input){const value=input.value.trim().replace(/\s+/g,' ');if(!/^[\p{Script=Arabic}\p{M}]+(?:\s+[\p{Script=Arabic}\p{M}]+)+$/u.test(value)||/[\u0660-\u0669\u06f0-\u06f9]/.test(value)){document.getElementById('nameError').textContent='يرجى كتابة الاسم الكامل بالعربية، مثل: أحمد محمد الأحمد.';input.focus();return false}const section=document.getElementById('studentSection'),chosen=section.value==='أخرى'?document.getElementById('otherSection').value.trim():section.value;if(!chosen){document.getElementById('nameError').textContent='يرجى اختيار الشعبة.';section.focus();return false}studentName=value;studentSection=chosen}return !!(studentName&&studentSection);}
-function start(selection='all',modelOverride){if(!readIdentity())return;S.started=true;S.selection='all';S.model=safeModel(modelOverride||selectedModel(),'all');S.total=modelInfo(S.model)[1];beginTimer('all');if(mode==='haneen'){S.groups=partitionGroups(thirdGroups(),S.model);S.plan=modelAuditThird(S.groups);S.total=S.plan.length;renderThirdStage(0)}else startFirstGrade('all')}
+function start(selection='all',modelOverride){if(!readIdentity())return;S.started=true;S.selection='all';S.model=safeModel(modelOverride||selectedModel(),'all');S.total=modelInfo(S.model)[1];beginTimer('all');startMusic(S.model);if(mode==='haneen'){S.groups=partitionGroups(thirdGroups(),S.model);S.plan=modelAuditThird(S.groups);S.total=S.plan.length;renderThirdStage(0)}else startFirstGrade('all')}
 function beginMatch(data){S.pairs=data;S.matchOrder=shuffle(data.map((_,i)=>i));S.matchIndex=0;renderMatch()}
 function nextBtn(){return '<button class="primary" id="next" disabled>انتقال تلقائي بعد الإجابة</button>'}
 
@@ -366,7 +406,7 @@ function makeReport(){try{wire(renderReportImage(data),reportShare,reportDownloa
 try{wire(renderCertificate(data),share,download,preview,'English-exam-certificate-A4.png','شهادة نتيجة امتحان اللغة الإنجليزية',msg,makeReport)}catch{msg.textContent='تعذّر إنشاء الشهادة في هذا المتصفح.';makeReport()}
 }
 function finish(timedOut=false,manualEnd=false){
-if(examEnded)return;examEnded=true;clearAnswerFX();const auditRows=fullAudit();const elapsed=Math.min(examLimit,Math.max(0,Date.now()-examStarted));stopTimer();stopSpeech();const max=scoreMax(),level=performanceLevel(S.score,S.total),score=Math.round(S.score/S.total*max*10)/10,scoreText=score.toFixed(score%1?1:0),stars=score/max>=.9?'⭐ ⭐ ⭐':score/max>=.6?'⭐ ⭐':'⭐';
+if(examEnded)return;examEnded=true;stopMusic();clearAnswerFX();const auditRows=fullAudit();const elapsed=Math.min(examLimit,Math.max(0,Date.now()-examStarted));stopTimer();stopSpeech();const max=scoreMax(),level=performanceLevel(S.score,S.total),score=Math.round(S.score/S.total*max*10)/10,scoreText=score.toFixed(score%1?1:0),stars=score/max>=.9?'⭐ ⭐ ⭐':score/max>=.6?'⭐ ⭐':'⭐';
 const missing=Math.max(0,S.total-S.done);const info=modelInfo(S.model);const grade=mode==='hala'?'الصف الأول':'الصف الثالث';
 const summary=['نتيجة امتحان اللغة الإنجليزية',grade,'الطالب: '+studentName,'الشعبة: '+studentSection,'التمرين: '+info[0],'العلامة: '+scoreText+' / '+max,'المستوى: '+level.label,'الإجابات الصحيحة: '+S.firstCorrect,'الإجابات الخاطئة: '+S.zero,'لم تُجب: '+missing,'الوقت المستغرق: '+displayTime(elapsed),timedOut?'انتهى الوقت تلقائياً':manualEnd?'تم تسليم الامتحان مبكراً':'تم إنهاء الامتحان'].join('\n');
 const report=summary+'\n\nكشف تصحيح جميع الأسئلة\n'+auditRows.map((r,i)=>(i+1)+'. '+r.prompt+'\n'+auditAttemptText(r)+'\nالصحيح: '+r.correct+' | '+auditStatus(r)+' | '+(r.points??0)+'/1').join('\n\n');
@@ -449,8 +489,8 @@ const raceBar=document.getElementById('raceBar');
 function raceInvite(){const value=new URL(location.href).searchParams.get('room')||'',prefix=mode==='haneen'?'exam3-':'exam1-';return /^exam[13]-[0-9a-f]{32}$/.test(value)&&value.startsWith(prefix)?value:''}
 function raceToken(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
 function racePRNG(seed){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
-function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','34');url.searchParams.set('room',id);if(race?.model&&race.model!=='all')url.searchParams.set('model',race.model);if(race?.relay==='g')url.searchParams.set('relay','g');url.hash=id.startsWith('exam3-')?'grade3':'grade1';return url.href}
-function closeRace(){const old=race;race=null;raceRandom=null;raceBar.hidden=true;raceBar.textContent='';if(!old)return;clearInterval(old.countdown);clearInterval(old.pollTimer);clearTimeout(old.waitTimer);clearTimeout(old.startTimer);old.abort?.abort()}
+function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','35');url.searchParams.set('room',id);if(race?.model&&race.model!=='all')url.searchParams.set('model',race.model);if(race?.relay==='g')url.searchParams.set('relay','g');url.hash=id.startsWith('exam3-')?'grade3':'grade1';return url.href}
+function closeRace(){const old=race;race=null;raceRandom=null;raceBar.hidden=true;raceBar.textContent='';if(!old)return;if(old.sharedCertificateURL)URL.revokeObjectURL(old.sharedCertificateURL);clearInterval(old.countdown);clearInterval(old.pollTimer);clearTimeout(old.waitTimer);clearTimeout(old.startTimer);old.abort?.abort()}
 function leaveRace(){const grade=mode==='haneen'?'grade3':'grade1';closeRace();let url=new URL(location.href);url.searchParams.delete('room');url.searchParams.delete('relay');url.searchParams.delete('model');url.hash=grade;history.replaceState(null,'',url.href);setup(grade)}
 function raceStatus(message,error=false){const el=document.getElementById('raceStatus');if(el){el.textContent=message;el.classList.toggle('race-error',error)}else if(race?.running){raceBar.hidden=false;raceBar.textContent=message}}
 function raceFail(message){if(!race)return;race.connected=false;clearTimeout(race.waitTimer);if(!race.running){clearInterval(race.countdown);clearTimeout(race.startTimer);raceStatus(message,true);document.getElementById('raceCount')?.replaceChildren();const retry=document.getElementById('raceRetry');if(retry)retry.hidden=false}else{raceStatus(message,true);updateRaceResult()}}
@@ -487,7 +527,7 @@ r.seed=data.seed;r.offset=data.offset;r.backendStartAt=data.startAt;raceCountdow
 if(r.running){renderRaceBar();updateRaceResult();if(r.localResult&&r.remoteResult&&r.resultSent){clearInterval(r.pollTimer)}}
 }
 async function ifIdentityRace(role){
-if(!readIdentity()||!['hala','haneen'].includes(mode))return;
+if(!readIdentity()||!['hala','haneen'].includes(mode))return;if(musicEnabled)audioReady();
 let invite=raceInvite();if(role==='guest'&&!invite)return;
 if(race)closeRace();
 const first=mode==='hala',model=role==='guest'?safeModel(new URL(location.href).searchParams.get('model'),'all'):selectedModel();const r=race={model,role,relay:role==='host'?'g':(new URL(location.href).searchParams.get('relay')==='g'?'g':'c'),gradeLabel:first?'الصف الأول':'الصف الثالث',total:modelInfo(model)[1],max:first?10:50,id:role==='host'?(first?'exam1-':'exam3-')+raceToken():invite,token:raceToken(),connected:false,running:false,remoteName:'',remoteDone:0,localResult:null,remoteResult:null,resultSent:false,seed:null,offset:0,busy:false,errors:0};
@@ -508,13 +548,75 @@ r.countdown=setInterval(tick,100);tick();
 }
 function renderRaceBar(){const r=race;if(!r?.running)return;raceBar.hidden=false;if(!r.connected){raceBar.textContent='⚠️ الاتصال متقطع؛ تُستأنف مزامنة المنافسة تلقائياً.';return}raceBar.textContent='🏆 '+studentName+' '+S.done+'/'+r.total+'  •  '+r.remoteName+' '+(r.remoteResult?'أنهى الامتحان':r.remoteDone+'/'+r.total)}
 function raceProgress(){if(!race?.running)return;renderRaceBar();racePoll(race)}
-function raceFinish(elapsed){const r=race;if(!r?.running)return;r.localResult={correct:S.score,elapsed,done:S.done};racePoll(r);const panel=document.createElement('div');panel.id='raceResult';panel.className='race-card';g.firstElementChild?.prepend(panel);updateRaceResult();renderRaceBar()}
-function updateRaceResult(){const r=race,el=document.getElementById('raceResult');if(!r?.localResult||!el)return;const own=r.localResult,remote=r.remoteResult;
-const card=(name,result)=>'<div class="race-score"><span>'+esc(name)+'</span>'+(result?'<strong dir="ltr">'+(Math.round(result.correct/r.total*r.max*10)/10)+'/'+r.max+'</strong><small>الصحيح: '+result.correct+'/'+r.total+' • '+displayTime(result.elapsed)+'</small>':'<strong>…</strong><small>يواصل الامتحان</small>')+'</div>';
-let title='بانتظار نتيجة الطالب الآخر';if(remote){let winner=own.correct===remote.correct?(own.elapsed===remote.elapsed?0:own.elapsed<remote.elapsed?1:-1):own.correct>remote.correct?1:-1;title=winner===0?'🤝 تعادل!':winner===1?'🏆 فزت بالمنافسة!':'🏆 الفائز: '+r.remoteName}else if(!r.connected)title='الاتصال متقطع؛ جارٍ انتظار نتيجة المنافس';
-el.innerHTML='<h3>'+esc(title)+'</h3><div class="race-grid">'+card(studentName,own)+card(r.remoteName||'الطالب الثاني',remote)+'</div><p class="small">الفوز حسب عدد الإجابات الصحيحة، ثم الوقت الأسرع عند تساوي العلامة.</p>';
+function raceFinish(elapsed){const r=race;if(!r?.running)return;r.localResult={correct:S.score,elapsed:Math.round(elapsed),done:S.done};racePoll(r);const panel=document.createElement('div');panel.id='raceResult';panel.className='race-card';g.firstElementChild?.prepend(panel);updateRaceResult();renderRaceBar()}
+
+function raceCompare(a,b){return b.correct-a.correct||a.elapsed-b.elapsed}
+function raceMark(r,result){return String(Math.round(result.correct/r.total*r.max*10)/10)}
+function racePreciseTime(ms){const n=Math.max(0,Math.round(ms));return String(Math.floor(n/60000)).padStart(2,'0')+':'+String(Math.floor(n/1000)%60).padStart(2,'0')+'.'+String(n%1000).padStart(3,'0')}
+function raceCertificateRows(r){
+ const local={name:studentName,result:r.localResult,host:r.role==='host'},other={name:r.remoteName||'الطالب الثاني',result:r.remoteResult,host:r.role==='guest'};
+ const cmp=raceCompare(local.result,other.result);const sorted=cmp<0?[local,other]:cmp>0?[other,local]:local.host?[local,other]:[other,local];
+ return {rows:sorted,tied:cmp===0};
+}
+function renderRaceCertificate(r,data){
+ const W=3508,H=2480,cx=W/2,canvas=document.createElement('canvas');canvas.width=W;canvas.height=H;const ctx=canvas.getContext('2d');if(!ctx)throw Error('Canvas unavailable');
+ const navy='#193950',gold='#bb9141',deepGold='#856221',green='#236748',muted='#526579';
+ const bg=ctx.createLinearGradient(0,0,W,H);bg.addColorStop(0,'#fffef9');bg.addColorStop(.52,'#fff6e2');bg.addColorStop(1,'#eaf3f3');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle=navy;ctx.lineWidth=18;ctx.strokeRect(65,65,W-130,H-130);ctx.strokeStyle=gold;ctx.lineWidth=8;ctx.strokeRect(102,102,W-204,H-204);ctx.strokeStyle='#e2c481';ctx.lineWidth=3;ctx.strokeRect(135,135,W-270,H-270);
+ for(const [x,y] of [[185,185],[W-185,185],[185,H-185],[W-185,H-185]]){ctx.fillStyle=gold;starPath(ctx,x,y,32,14,5);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.beginPath();ctx.arc(x,y,54,0,Math.PI*2);ctx.stroke()}
+ // Trophy emblem drawn as vector so it renders consistently across devices.
+ ctx.fillStyle=navy;ctx.beginPath();ctx.arc(cx,285,100,0,Math.PI*2);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=7;ctx.stroke();
+ ctx.fillStyle='#ffdc8c';ctx.beginPath();ctx.moveTo(cx-43,229);ctx.lineTo(cx+43,229);ctx.lineTo(cx+36,274);ctx.quadraticCurveTo(cx+30,316,cx,319);ctx.quadraticCurveTo(cx-30,316,cx-36,274);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#ffdc8c';ctx.lineWidth=11;ctx.beginPath();ctx.moveTo(cx-42,241);ctx.lineTo(cx-69,241);ctx.quadraticCurveTo(cx-69,286,cx-35,289);ctx.moveTo(cx+42,241);ctx.lineTo(cx+69,241);ctx.quadraticCurveTo(cx+69,286,cx+35,289);ctx.stroke();ctx.fillRect(cx-8,311,16,30);ctx.fillRect(cx-38,338,76,15);
+ imageText(ctx,certificateSchool,cx,443,77,navy,{weight:'bold',align:'center',width:2800});
+ imageText(ctx,'شهادة المنافسة في اللغة الإنجليزية',cx,583,99,navy,{weight:'bold',align:'center',width:2980,min:62});
+ imageText(ctx,r.gradeLabel+'  •  '+modelLabels[safeModel(r.model,'all')]+'  •  '+r.total+' سؤالاً',cx,700,54,muted,{align:'center',width:2800});
+ ctx.fillStyle=data.tied?'#e7edf5':'#e4f2e7';ctx.fillRect(330,786,W-660,193);ctx.strokeStyle=data.tied?'#aabbd1':'#a7cbb0';ctx.lineWidth=4;ctx.strokeRect(330,786,W-660,193);
+ imageText(ctx,data.tied?'تعادل المتنافسان!':'الفائز بالمنافسة',cx,831,54,green,{weight:'bold',align:'center',width:2600});
+ imageText(ctx,data.tied?'أحسنتما!':data.rows[0].name,cx,925,92,navy,{weight:'bold',align:'center',width:2660,min:48});
+ const cardW=1450,cardH=945,cardY=1070,cardX=[W-225-cardW,225];
+ data.rows.forEach((row,i)=>{
+  const x=cardX[i],center=x+cardW/2,winner=!data.tied&&i===0,title=data.tied?'المتنافس '+(row.host?'الأول':'الثاني'):winner?'المركز الأول':'المركز الثاني';
+  ctx.fillStyle='#ffffff';ctx.fillRect(x,cardY,cardW,cardH);ctx.strokeStyle=winner?gold:'#a9bace';ctx.lineWidth=winner?9:5;ctx.strokeRect(x,cardY,cardW,cardH);
+  ctx.fillStyle=winner?navy:'#425d78';ctx.fillRect(x,cardY,cardW,120);
+  imageText(ctx,title,center,cardY+60,65,'#fff7df',{weight:'bold',align:'center',width:cardW-100});
+  imageText(ctx,row.name,center,cardY+245,96,navy,{weight:'bold',align:'center',width:cardW-110,min:40});
+  imageText(ctx,'العلامة النهائية',center,cardY+355,48,muted,{align:'center',width:cardW-110});
+  imageText(ctx,raceMark(r,row.result)+' / '+r.max,center,cardY+485,158,navy,{weight:'bold',align:'center',direction:'ltr',width:cardW-100,min:85});
+  ctx.strokeStyle='#dfd1af';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x+95,cardY+603);ctx.lineTo(x+cardW-95,cardY+603);ctx.stroke();
+  const level=performanceLevel(row.result.correct,r.total);
+  imageText(ctx,'التقدير: '+level.label,center,cardY+660,55,green,{weight:'bold',align:'center',width:cardW-120});
+  imageText(ctx,'الإجابات الصحيحة: '+row.result.correct+' من '+r.total,center,cardY+755,46,muted,{align:'center',width:cardW-120});
+  imageText(ctx,'الوقت: '+racePreciseTime(row.result.elapsed),center,cardY+850,46,muted,{align:'center',width:cardW-120});
+ });
+ let date;try{date=new Date(r.backendStartAt||r.startAt||Date.now()).toLocaleDateString('ar-SY',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Damascus'})}catch{date=new Date().toLocaleDateString('ar-SY')}
+ imageText(ctx,'التاريخ: '+date,cx,2130,47,muted,{align:'center',width:2850});
+ imageText(ctx,'الفوز بالأعلى علامة، ثم بالأسرع عند تساوي العلامتين',cx,2220,42,deepGold,{weight:'bold',align:'center',width:2850});
+ imageText(ctx,'نتيجة المنافسة الإلكترونية',cx,2305,40,muted,{align:'center',width:2800});
+ return canvas;
+}
+function prepareSharedRaceCertificate(r,el,key){
+ const btn=el.querySelector('#shareRaceCertificate'),link=el.querySelector('#downloadRaceCertificate'),preview=el.querySelector('#previewRaceCertificate'),info=el.querySelector('#raceCertificateInfo');
+ if(!btn||!link||!preview||!info)return;
+ if(r.sharedCertificateURL){URL.revokeObjectURL(r.sharedCertificateURL);r.sharedCertificateURL=null}
+ try{
+ const c=renderRaceCertificate(r,raceCertificateRows(r));c.toBlob(blob=>{
+  c.width=1;c.height=1;if(race!==r||r.resultViewKey!==key)return;
+  if(!blob){info.textContent='تعذّر إنشاء صورة الشهادة المشتركة.';return}
+  const name='English-competition-certificate-A4.png',url=URL.createObjectURL(blob);r.sharedCertificateURL=url;link.href=url;preview.href=url;link.removeAttribute('aria-disabled');preview.removeAttribute('aria-disabled');btn.disabled=false;info.textContent='الشهادة المشتركة جاهزة للمشاركة أو التنزيل.';
+  btn.onclick=async()=>{try{const file=new File([blob],name,{type:'image/png'});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:'شهادة المنافسة في اللغة الإنجليزية',files:[file]});return}}catch(e){if(e.name==='AbortError')return}link.click();info.textContent='تم تنزيل الشهادة المشتركة. يمكنك إرفاقها في واتساب.'};
+ },'image/png');
+ }catch{info.textContent='تعذّر إنشاء الشهادة المشتركة في هذا المتصفح.'}
+}
+function updateRaceResult(){
+ const r=race,el=document.getElementById('raceResult');if(!r?.localResult||!el)return;const own=r.localResult,remote=r.remoteResult;
+ const card=(name,result)=>'<div class="race-score"><span>'+esc(name)+'</span>'+(result?'<strong dir="ltr">'+raceMark(r,result)+'/'+r.max+'</strong><small>الصحيح: '+result.correct+'/'+r.total+' • '+displayTime(result.elapsed)+'</small>':'<strong>…</strong><small>يواصل الامتحان</small>')+'</div>';
+ let title='بانتظار نتيجة الطالب الآخر';if(remote){const cmp=raceCompare(own,remote);title=cmp===0?'🤝 تعادل!':cmp<0?'🏆 فزت بالمنافسة!':'🏆 الفائز: '+r.remoteName}else if(!r.connected)title='الاتصال متقطع؛ جارٍ انتظار نتيجة المنافس';
+ const key=JSON.stringify([title,own,remote,r.remoteName,r.model]);if(r.resultViewKey===key&&el.children.length)return;r.resultViewKey=key;
+ el.innerHTML='<h3>'+esc(title)+'</h3><div class="race-grid">'+card(studentName,own)+card(r.remoteName||'الطالب الثاني',remote)+'</div><p class="small">الفوز حسب عدد الإجابات الصحيحة، ثم الوقت الأسرع عند تساوي العلامة.</p>'+(remote?'<div class="share-actions"><button class="primary" id="shareRaceCertificate" disabled>🏆 مشاركة شهادة المنافسة المشتركة (واتساب)</button><a class="secondary" id="downloadRaceCertificate" download="English-competition-certificate-A4.png" aria-disabled="true">تنزيل الشهادة المشتركة A4</a><a class="secondary" id="previewRaceCertificate" target="_blank" rel="noopener" aria-disabled="true">عرض شهادة المنافسة المشتركة</a><p class="small" id="raceCertificateInfo" aria-live="polite">جارٍ تجهيز الشهادة المشتركة…</p></div>':'<p class="small">ستظهر الشهادة المشتركة عند إنهاء الطالبين للامتحان.</p>');
+ if(remote)prepareSharedRaceCertificate(r,el,key);
 }
 
-document.addEventListener('click',function(e){const a=e.target.closest('[data-player]');if(a){e.preventDefault();setup(a.dataset.player);}});function initTheme(){let theme='light';try{theme=localStorage.getItem('english-exam-theme')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{};const btn=document.getElementById('themeToggle');function apply(t){theme=t==='dark'?'dark':'light';document.documentElement.dataset.theme=theme;btn.textContent=theme==='dark'?'☀️ الوضع النهاري':'🌙 الوضع الليلي';btn.setAttribute('aria-pressed',String(theme==='dark'));document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#11182c':'#25295c';try{localStorage.setItem('english-exam-theme',theme)}catch{}}apply(theme);btn.onclick=()=>apply(theme==='dark'?'light':'dark')}initTheme();document.getElementById('endExam').onclick=()=>{if(!examCanAnswer())return;document.getElementById('endConfirm').hidden=false;document.getElementById('endExam').setAttribute('aria-expanded','true');document.getElementById('cancelEnd').focus()};document.getElementById('cancelEnd').onclick=()=>{document.getElementById('endConfirm').hidden=true;document.getElementById('endExam').setAttribute('aria-expanded','false');document.getElementById('endExam').focus()};document.getElementById('confirmEnd').onclick=()=>{if(examCanAnswer())finish(false,true)};window.addEventListener('hashchange',()=>setup());setup(location.hash.slice(1)||'home');
+document.addEventListener('click',function(e){const a=e.target.closest('[data-player]');if(a){e.preventDefault();setup(a.dataset.player);}});function initTheme(){let theme='light';try{theme=localStorage.getItem('english-exam-theme')||(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{};const btn=document.getElementById('themeToggle');function apply(t){theme=t==='dark'?'dark':'light';document.documentElement.dataset.theme=theme;btn.textContent=theme==='dark'?'☀️ الوضع النهاري':'🌙 الوضع الليلي';btn.setAttribute('aria-pressed',String(theme==='dark'));document.querySelector('meta[name="theme-color"]').content=theme==='dark'?'#11182c':'#25295c';try{localStorage.setItem('english-exam-theme',theme)}catch{}}apply(theme);btn.onclick=()=>apply(theme==='dark'?'light':'dark')}initTheme();initMusic();document.getElementById('endExam').onclick=()=>{if(!examCanAnswer())return;document.getElementById('endConfirm').hidden=false;document.getElementById('endExam').setAttribute('aria-expanded','true');document.getElementById('cancelEnd').focus()};document.getElementById('cancelEnd').onclick=()=>{document.getElementById('endConfirm').hidden=true;document.getElementById('endExam').setAttribute('aria-expanded','false');document.getElementById('endExam').focus()};document.getElementById('confirmEnd').onclick=()=>{if(examCanAnswer())finish(false,true)};window.addEventListener('hashchange',()=>setup());setup(location.hash.slice(1)||'home');
 })();
 </script></body></html>
