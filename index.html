@@ -374,79 +374,75 @@ function spellQuestion(){
  if(S.i===S.order.length-1)document.getElementById('next').textContent=S.selection==='all'?'إلى توصيل الأماكن':'النتيجة';
 }
 
-let race=null, peerLoader=null;
+let race=null;
+const raceAPI='https://english-exam-race-sync.sana-8673.chatgpt.site/race';
 const raceBar=document.getElementById('raceBar');
 function raceInvite(){const value=new URL(location.href).searchParams.get('room')||'';return /^exam1-[0-9a-f]{32}$/.test(value)?value:''}
 function raceToken(){return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')}
 function racePRNG(seed){return ()=>{seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)/4294967296}}
-function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','29');url.searchParams.set('room',id);url.hash='grade1';return url.href}
-function loadPeer(){if(window.Peer)return Promise.resolve(window.Peer);if(peerLoader)return peerLoader;peerLoader=new Promise((resolve,reject)=>{let script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js';script.async=true;let timer=setTimeout(()=>{peerLoader=null;reject(Error('timeout'))},12000);script.onload=()=>{clearTimeout(timer);if(window.Peer)resolve(window.Peer);else{peerLoader=null;reject(Error('unavailable'))}};script.onerror=()=>{clearTimeout(timer);peerLoader=null;reject(Error('unavailable'))};document.head.appendChild(script)});return peerLoader}
-function closeRace(){const old=race;race=null;raceRandom=null;raceBar.hidden=true;raceBar.textContent='';if(!old)return;clearInterval(old.countdown);clearTimeout(old.waitTimer);clearTimeout(old.startTimer);try{old.conn?.close()}catch{}try{old.peer?.destroy()}catch{}}
+function raceLink(id){let url=new URL(location.href);url.search='';url.searchParams.set('v','30');url.searchParams.set('room',id);url.hash='grade1';return url.href}
+function closeRace(){const old=race;race=null;raceRandom=null;raceBar.hidden=true;raceBar.textContent='';if(!old)return;clearInterval(old.countdown);clearInterval(old.pollTimer);clearTimeout(old.waitTimer);clearTimeout(old.startTimer);old.abort?.abort()}
 function leaveRace(){closeRace();let url=new URL(location.href);url.searchParams.delete('room');url.hash='grade1';history.replaceState(null,'',url.href);setup('grade1')}
 function raceStatus(message,error=false){const el=document.getElementById('raceStatus');if(el){el.textContent=message;el.classList.toggle('race-error',error)}else if(race?.running){raceBar.hidden=false;raceBar.textContent=message}}
 function raceFail(message){if(!race)return;race.connected=false;clearTimeout(race.waitTimer);if(!race.running){clearInterval(race.countdown);clearTimeout(race.startTimer);raceStatus(message,true);document.getElementById('raceCount')?.replaceChildren();const retry=document.getElementById('raceRetry');if(retry)retry.hidden=false}else{raceStatus(message,true);updateRaceResult()}}
 function showRaceLobby(r){
 g.innerHTML='<div class="center"><h2>🏆 منافسة الصف الأول</h2><p>الطالب: <strong>'+esc(studentName)+'</strong></p><p>يبدأ الامتحان تلقائياً بعد اتصال الطالب الثاني. أبقيا هذه الصفحة مفتوحة.</p></div><div class="race-card"><p id="raceStatus" role="status">جارٍ الاتصال…</p><div id="raceCount" class="race-count center" aria-live="polite"></div><div id="inviteBox" hidden><label for="inviteLink">رابط دعوة الطالب الثاني</label><input id="inviteLink" readonly value="'+esc(raceLink(r.id))+'"><div class="race-actions"><button class="primary" id="raceShare">مشاركة رابط الدعوة</button><button class="secondary" id="raceCopy">نسخ الرابط</button></div><p id="raceShareInfo" class="small" aria-live="polite"></p></div><button id="raceRetry" class="secondary" hidden>حاول الاتصال مجدداً</button><button class="secondary" id="raceLeave">خروج إلى الامتحان الفردي</button></div>';
 document.getElementById('raceLeave').onclick=leaveRace;
-document.getElementById('raceRetry').onclick=()=>{const role=r.role;closeRace();ifIdentityRace(role)};
+document.getElementById('raceRetry').onclick=()=>{if(race===r){document.getElementById('raceRetry').hidden=true;raceStatus('جارٍ إعادة الاتصال…');raceConnect(r)}};
 const shareInfo=()=>document.getElementById('raceShareInfo');
 async function copy(){const link=raceLink(r.id);try{await navigator.clipboard.writeText(link);if(shareInfo())shareInfo().textContent='تم النسخ؛ أرسل الرابط لصديقك على واتساب.'}catch{let input=document.getElementById('inviteLink');if(input){input.focus();input.select()}if(shareInfo())shareInfo().textContent='انسخ الرابط المحدد وأرسله.'}}
 document.getElementById('raceCopy').onclick=copy;
 document.getElementById('raceShare').onclick=async()=>{try{if(navigator.share){await navigator.share({title:'منافسة الصف الأول',text:'انضم إليّ لامتحان اللغة الإنجليزية',url:raceLink(r.id)});return}}catch(e){if(e.name==='AbortError')return}await copy()};
 }
+
+function raceBytes(hex){return Uint8Array.from(hex.match(/../g),h=>parseInt(h,16))}
+function raceHex(bytes){return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('')}
+async function encodeRaceName(r,name){
+const iv=crypto.getRandomValues(new Uint8Array(12));const payload=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},r.key,new TextEncoder().encode(name)));
+const bytes=new Uint8Array(iv.length+payload.length);bytes.set(iv);bytes.set(payload,12);return btoa(String.fromCharCode(...bytes))}
+async function decodeRaceName(r,value){const bytes=Uint8Array.from(atob(value),c=>c.charCodeAt(0));const data=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},r.key,bytes.slice(12));return new TextDecoder().decode(data)}
+async function raceRequest(r,action,extra={}){
+const started=Date.now(),ctl=new AbortController();let timeout=setTimeout(()=>ctl.abort(),8500);
+try{const result=await fetch(raceAPI,{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({action,id:r.backendId,token:r.token,...extra}),signal:ctl.signal});let data;try{data=await result.json()}catch{throw Error('unavailable')};
+if(!result.ok)throw Error(data.error||'unavailable');if(race!==r)return null;
+data.offset=data.now-(started+Date.now())/2;return data
+}finally{clearTimeout(timeout)}}
+async function raceApply(r,data){
+if(race!==r||!data)return;r.connected=true;r.errors=0;r.remoteDone=Math.max(r.remoteDone,data.otherDone||0);
+if(data.otherName&&!r.remoteName){try{r.remoteName=await decodeRaceName(r,data.otherName)}catch{r.remoteName='الطالب الآخر'}}
+if(data.otherResult)r.remoteResult=data.otherResult;
+if(data.selfResult)r.resultSent=true;
+if(!r.startAt&&data.startAt){
+r.seed=data.seed;r.offset=data.offset;r.backendStartAt=data.startAt;raceCountdown(r,data.startAt-r.offset)
+}else if(!r.startAt&&r.role==='host'){const box=document.getElementById('inviteBox');if(box)box.hidden=false;raceStatus('الغرفة جاهزة. أرسل رابط الدعوة وانتظر الطالب الثاني.')}
+if(r.running){renderRaceBar();updateRaceResult();if(r.localResult&&r.remoteResult&&r.resultSent){clearInterval(r.pollTimer)}}
+}
 async function ifIdentityRace(role){
-if(!readIdentity())return;
-if(mode!=='hala')return;
+if(!readIdentity()||mode!=='hala')return;
 let invite=raceInvite();if(role==='guest'&&!invite)return;
 if(race)closeRace();
-const r=race={role,id:role==='host'?'exam1-'+raceToken():invite,connected:false,running:false,remoteName:'',remoteDone:0,localResult:null,remoteResult:null,conn:null,peer:null,seed:null,offset:0};
+const r=race={role,id:role==='host'?'exam1-'+raceToken():invite,token:raceToken(),connected:false,running:false,remoteName:'',remoteDone:0,localResult:null,remoteResult:null,resultSent:false,seed:null,offset:0,busy:false,errors:0};
 showRaceLobby(r);
-r.waitTimer=setTimeout(()=>{if(race===r&&!r.running&&!r.connected)raceFail('تعذّر الاتصال. تأكدا من الإنترنت، وجرّبا مجدداً أو افتحا الرابط في Chrome أو Safari.')},25000);
-try{const Peer=await loadPeer();if(race!==r)return;
-const peer=r.peer=role==='host'?new Peer(r.id,{debug:0}):new Peer({debug:0});
-peer.on('open',()=>{if(race!==r)return;if(role==='host'){clearTimeout(r.waitTimer);document.getElementById('inviteBox').hidden=false;raceStatus('الغرفة جاهزة. أرسل رابط الدعوة وانتظر الطالب الثاني.')}else{raceStatus('جارٍ الانضمام إلى غرفة الطالب الأول…');bindRaceConnection(r,peer.connect(r.id,{reliable:true,serialization:'json'}))}});
-peer.on('connection',conn=>{if(race!==r||role!=='host'||r.conn){conn.close();return}bindRaceConnection(r,conn)});
-peer.on('error',err=>{if(race!==r)return;if(r.running&&r.conn?.open)return;raceFail('تعذّر الاتصال بالمنافسة. تأكدا من فتح الرابط الصحيح والاتصال بالإنترنت، ثم حاولا مجدداً.')});
-peer.on('disconnected',()=>{if(race!==r||r.conn?.open)return;raceFail('انقطع الاتصال. حاولا مجدداً.')});
-}catch{if(race===r)raceFail('تعذّر تحميل خدمة المنافسة. تحقق من الإنترنت أو جرّب المتصفح الخارجي. الامتحان الفردي ما زال متاحاً.')}
+try{const raw=raceBytes(r.id.slice(6));r.key=await crypto.subtle.importKey('raw',raw,{name:'AES-GCM'},false,['encrypt','decrypt']);const input=new Uint8Array(16+4);input.set(raw);input.set(new TextEncoder().encode('race'),16);r.backendId=raceHex(await crypto.subtle.digest('SHA-256',input));r.encryptedName=await encodeRaceName(r,studentName);if(race===r)await raceConnect(r)}catch{if(race===r)raceFail('تعذّر تجهيز غرفة آمنة. افتح الرابط في متصفح حديث.')}
 }
-function raceSend(data){if(race?.conn?.open){try{race.conn.send(data);return true}catch{}}return false}
-function bindRaceConnection(r,conn){
-r.conn=conn;
-conn.on('open',()=>{if(race!==r)return;r.connected=true;clearTimeout(r.waitTimer);
-if(r.role==='guest'){raceStatus('تم الاتصال، جارٍ تنسيق البدء المشترك…');r.hello=Date.now();raceSend({type:'hello',name:studentName,clientTime:r.hello})}
-else raceStatus('اتصل الطالب الثاني. جارٍ التحقق من جاهزيته…');
-r.waitTimer=setTimeout(()=>{if(race===r&&!r.running&&!r.startAt)raceFail('لم يكتمل تنسيق البدء. اضغط حاول الاتصال مجدداً.')},20000)
-});
-conn.on('data',m=>{if(race!==r||!m||typeof m!=='object')return;
-if(m.type==='hello'&&r.role==='host'&&!r.remoteName){
-if(typeof m.name!=='string'||!m.name.trim()||m.name.length>60||!Number.isFinite(m.clientTime))return;
-r.remoteName=m.name;r.seed=crypto.getRandomValues(new Uint32Array(1))[0];raceSend({type:'prepare',name:studentName,clientTime:m.clientTime,hostTime:Date.now(),seed:r.seed});raceStatus('انضم '+r.remoteName+'. جاري بدء المنافسة…')
-}else if(m.type==='prepare'&&r.role==='guest'&&!r.remoteName&&typeof m.name==='string'&&m.name.length<=60&&Number.isInteger(m.seed)&&m.clientTime===r.hello&&Number.isFinite(m.hostTime)){
-r.remoteName=m.name;r.seed=m.seed;r.offset=m.hostTime-(r.hello+Date.now())/2;raceSend({type:'ready'});raceStatus('الطالب الأول: '+r.remoteName+'. استعدّي…')
-}else if(m.type==='ready'&&r.role==='host'&&r.remoteName&&!r.startAt){
-const at=Date.now()+6000;if(raceSend({type:'start',at,seed:r.seed}))raceCountdown(r,at)
-}else if(m.type==='start'&&r.role==='guest'&&r.remoteName&&!r.startAt&&m.seed===r.seed&&Number.isFinite(m.at)){
-raceCountdown(r,m.at-r.offset)
-}else if(m.type==='progress'&&r.running&&Number.isInteger(m.done)&&m.done>=0&&m.done<=firstGradeTotal){
-r.remoteDone=Math.max(r.remoteDone,m.done);renderRaceBar()
-}else if(m.type==='result'&&r.running&&Number.isInteger(m.correct)&&m.correct>=0&&m.correct<=firstGradeTotal&&Number.isFinite(m.elapsed)&&m.elapsed>=0&&m.elapsed<=3600000){
-if(!r.remoteResult){r.remoteResult={correct:m.correct,elapsed:m.elapsed,done:firstGradeTotal};r.remoteDone=firstGradeTotal;renderRaceBar();updateRaceResult()}
-}
-});
-conn.on('close',()=>{if(race===r)raceFail(r.running?'انقطع اتصال الطالب الآخر. يمكنك إكمال امتحانك؛ يلزم اتصال الطرفين للمقارنة النهائية.':'انفصل الطالب الثاني قبل البدء. حاولا إنشاء غرفة جديدة.')});
-conn.on('error',()=>{if(race===r)raceFail('تعذّر الاتصال بالطرف الآخر. تأكدا من شبكة الإنترنت.')});
+async function raceConnect(r){
+if(race!==r||r.busy)return;clearInterval(r.pollTimer);r.busy=true;try{let data=await raceRequest(r,r.role==='host'?'create':'join',{name:r.encryptedName});if(race!==r)return;await raceApply(r,data);r.pollTimer=setInterval(()=>racePoll(r),1200)}catch(e){if(race!==r)return;const reason=e?.message||'';raceFail(reason.includes('full')?'الغرفة ممتلئة أو انتهت الدعوة. اطلب رابط غرفة جديدة.':reason.includes('expired')?'الغرفة غير موجودة أو انتهت صلاحيتها. تأكد أن الطالب الأول أنشأها.':'تعذّر الاتصال بخدمة المزامنة. حاولا مجدداً.')}finally{r.busy=false}}
+async function racePoll(r){
+if(race!==r||r.busy)return;r.busy=true;
+try{let action='poll',data={};if(r.localResult&&!r.resultSent){action='result';data={done:r.localResult.done,correct:r.localResult.correct,elapsed:Math.round(r.localResult.elapsed)}}else if(r.running&&!r.localResult&&S.done!==(r.sentDone||0)){action='progress';data={done:S.done}}
+const state=await raceRequest(r,action,data);if(race!==r)return;if(action==='progress')r.sentDone=data.done;await raceApply(r,state)
+}catch{if(race===r){r.errors++;if(r.errors>=3){r.connected=false;if(r.running){renderRaceBar();updateRaceResult()}else raceStatus('الاتصال متقطع. جاري إعادة المحاولة…',true)}}}finally{r.busy=false}
 }
 function raceCountdown(r,at){
-if(race!==r||!r.conn?.open||!Number.isFinite(at))return;clearTimeout(r.waitTimer);r.startAt=at;let tick=()=>{if(race!==r||r.running)return;const remaining=Math.max(0,at-Date.now());raceStatus('استعدّا! '+studentName+' و '+r.remoteName);const el=document.getElementById('raceCount');if(el)el.textContent=String(Math.ceil(remaining/1000));if(remaining<=0){clearInterval(r.countdown);if(!r.conn?.open){raceFail('انقطع اتصال الطالب الآخر قبل البدء.');return}r.running=true;raceRandom=racePRNG(r.seed);start('all');renderRaceBar()}};
+if(race!==r||!Number.isFinite(at))return;clearTimeout(r.waitTimer);r.startAt=at;let tick=()=>{if(race!==r||r.running)return;const remaining=Math.max(0,at-Date.now());raceStatus('استعدّا! '+studentName+' و '+r.remoteName);const el=document.getElementById('raceCount');if(el)el.textContent=String(Math.ceil(remaining/1000));if(remaining<=0){clearInterval(r.countdown);r.running=true;raceRandom=racePRNG(r.seed);start('all');renderRaceBar()}};
 r.countdown=setInterval(tick,100);tick();
 }
-function renderRaceBar(){const r=race;if(!r?.running)return;raceBar.hidden=false;if(!r.connected){raceBar.textContent='⚠️ انقطع اتصال المنافس؛ أكمل الامتحان الفردي.';return}raceBar.textContent='🏆 '+studentName+' '+S.done+'/'+firstGradeTotal+'  •  '+r.remoteName+' '+(r.remoteResult?'أنهى الامتحان':r.remoteDone+'/'+firstGradeTotal)}
-function raceProgress(){if(!race?.running)return;raceSend({type:'progress',done:S.done});renderRaceBar()}
-function raceFinish(elapsed){const r=race;if(!r?.running)return;r.localResult={correct:S.score,elapsed,done:S.done};raceSend({type:'result',correct:S.score,elapsed});const panel=document.createElement('div');panel.id='raceResult';panel.className='race-card';g.firstElementChild?.prepend(panel);updateRaceResult();renderRaceBar()}
+function renderRaceBar(){const r=race;if(!r?.running)return;raceBar.hidden=false;if(!r.connected){raceBar.textContent='⚠️ الاتصال متقطع؛ تُستأنف مزامنة المنافسة تلقائياً.';return}raceBar.textContent='🏆 '+studentName+' '+S.done+'/'+firstGradeTotal+'  •  '+r.remoteName+' '+(r.remoteResult?'أنهى الامتحان':r.remoteDone+'/'+firstGradeTotal)}
+function raceProgress(){if(!race?.running)return;renderRaceBar();racePoll(race)}
+function raceFinish(elapsed){const r=race;if(!r?.running)return;r.localResult={correct:S.score,elapsed,done:S.done};racePoll(r);const panel=document.createElement('div');panel.id='raceResult';panel.className='race-card';g.firstElementChild?.prepend(panel);updateRaceResult();renderRaceBar()}
 function updateRaceResult(){const r=race,el=document.getElementById('raceResult');if(!r?.localResult||!el)return;const own=r.localResult,remote=r.remoteResult;
 const card=(name,result)=>'<div class="race-score"><span>'+esc(name)+'</span>'+(result?'<strong dir="ltr">'+(Math.round(result.correct/firstGradeTotal*100)/10)+'/10</strong><small>الصحيح: '+result.correct+'/'+firstGradeTotal+' • '+displayTime(result.elapsed)+'</small>':'<strong>…</strong><small>يواصل الامتحان</small>')+'</div>';
-let title='بانتظار نتيجة الطالب الآخر';if(remote){let winner=own.correct===remote.correct?(own.elapsed===remote.elapsed?0:own.elapsed<remote.elapsed?1:-1):own.correct>remote.correct?1:-1;title=winner===0?'🤝 تعادل!':winner===1?'🏆 فزت بالمنافسة!':'🏆 الفائز: '+r.remoteName}else if(!r.connected)title='تعذّر استلام نتيجة المنافس بسبب انقطاع الاتصال';
+let title='بانتظار نتيجة الطالب الآخر';if(remote){let winner=own.correct===remote.correct?(own.elapsed===remote.elapsed?0:own.elapsed<remote.elapsed?1:-1):own.correct>remote.correct?1:-1;title=winner===0?'🤝 تعادل!':winner===1?'🏆 فزت بالمنافسة!':'🏆 الفائز: '+r.remoteName}else if(!r.connected)title='الاتصال متقطع؛ جارٍ انتظار نتيجة المنافس';
 el.innerHTML='<h3>'+esc(title)+'</h3><div class="race-grid">'+card(studentName,own)+card(r.remoteName||'الطالب الثاني',remote)+'</div><p class="small">الفوز حسب عدد الإجابات الصحيحة، ثم الوقت الأسرع عند تساوي العلامة.</p>';
 }
 
