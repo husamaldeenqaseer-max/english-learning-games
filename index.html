@@ -104,7 +104,7 @@ function scoreMax(){return mode==='haneen'&&S.selection==='all'?50:10}
 function displayTime(ms){let seconds=Math.max(0,Math.ceil(ms/1000));return String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')}
 function stopTimer(){clearTimeout(autoAdvance);autoAdvance=null;if(examInterval)clearInterval(examInterval);examInterval=null;examDeadline=0;document.getElementById('examclock').hidden=true}
 function beginTimer(selection){
-stopTimer();examEnded=false;let n=selectionInfo(selection)[1];const minutes=selection==='all'?(mode==='hala'?25:30):Math.max(2,Math.ceil(n*(mode==='hala'?.5:.75)));examLimit=minutes*60000;examStarted=Date.now();examDeadline=examStarted+examLimit;document.getElementById('timerStudent').textContent=studentName+' • شعبة '+studentSection;document.getElementById('examclock').hidden=false;timerTick();examInterval=setInterval(timerTick,250)
+stopTimer();examEnded=false;let n=selectionInfo(selection)[1];const minutes=selection==='all'?60:Math.max(2,Math.ceil(n*(mode==='hala'?.5:.75)));examLimit=minutes*60000;examStarted=Date.now();examDeadline=examStarted+examLimit;document.getElementById('timerStudent').textContent=studentName+' • شعبة '+studentSection;document.getElementById('examclock').hidden=false;timerTick();examInterval=setInterval(timerTick,250)
 }
 function timerTick(){if(!examDeadline||examEnded)return;let left=examDeadline-Date.now();document.getElementById('timerDigits').textContent=displayTime(left);document.getElementById('examclock').classList.toggle('urgent',left<=60000);if(left<=0)finish(true)}
 function queueNext(after,next,delay=1500){if(next){next.disabled=true;next.textContent='انتقال تلقائي…'}clearTimeout(autoAdvance);autoAdvance=setTimeout(()=>{autoAdvance=null;if(examCanAnswer())after()},delay)}
@@ -127,7 +127,7 @@ const firstGradeDefs=[['listen','تمييز الحروف','🔤',L.length],['cas
 const firstGradeTotal=firstGradeDefs.reduce((n,r)=>n+r[3],0);
 
 function fullExamMenu(){
-const first=mode==='hala',total=first?firstGradeTotal:39,minutes=first?25:30,max=first?10:50;
+const first=mode==='hala',total=first?firstGradeTotal:39,minutes=60,max=first?10:50;
 g.innerHTML='<div class="center"><div class="bigletter" style="font-size:3.6rem">'+(first?'🔤':'🧩')+'</div><h2>'+player[mode]+'</h2><p>امتحان شامل واحد: '+total+' سؤالاً متتالية.</p><div class="record">مدة الامتحان: '+minutes+' دقيقة<br>العلامة النهائية: '+max+'<br>إجابة واحدة لكل سؤال، مع تلميح اختياري. النتيجة عند انتهاء الامتحان كاملاً.</div></div>'+nameBox()+'<button class="primary" id="examStart">ابدئي الامتحان</button>';
 document.getElementById('examStart').onclick=()=>start('all');document.getElementById('studentSection').onchange=e=>{document.getElementById('otherSection').hidden=e.target.value!=='أخرى'};
 }
