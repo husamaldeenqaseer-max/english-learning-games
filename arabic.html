@@ -91,7 +91,8 @@ text("المديرة: سهى",W*.29,3160,70,850,navy);text("المعلّمة: ر
 return c.toDataURL("image/png");
 }
 function fileName(n){return "شهادة-"+String(n).replace(/[\\/:*?"<>|]/g,"-")+".png"}
-function downloadImage(data,n){let a=document.createElement("a");a.href=data;a.download=fileName(n);document.body.appendChild(a);a.click();a.remove();document.getElementById("certStatus").textContent="حُفِظت الشهادة كصورة. يمكن مشاركتها من تطبيق الصور أو الملفات."}
-async function shareImage(data,n){try{let bytes=Uint8Array.from(atob(data.split(",")[1]),c=>c.charCodeAt(0)),file=new File([bytes],fileName(n),{type:"image/png"});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"شهادة إنجاز اللغة العربية"});return}}catch(err){if(err&&err.name==="AbortError")return}downloadImage(data,n)}
+function pngFile(data,n){let bytes=Uint8Array.from(atob(data.split(",")[1]),c=>c.charCodeAt(0));return new File([bytes],fileName(n),{type:"image/png"})}
+function downloadImage(data,n){let a=document.createElement("a"),url=URL.createObjectURL(pngFile(data,n));a.href=url;a.download=fileName(n);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);document.getElementById("certStatus").textContent="تم طلب حفظ صورة الشهادة. إن لم يبدأ التنزيل، افتح المعاينة واضغط مطولاً على الصورة لحفظها."}
+async function shareImage(data,n){try{let file=pngFile(data,n);if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"شهادة إنجاز اللغة العربية"});return}}catch(err){if(err&&err.name==="AbortError")return}downloadImage(data,n)}
 home();
 </script></body></html>
