@@ -66,31 +66,78 @@ function solutionHTML(q){return q.type!=="match"?'<div class="solution">'+esc(so
 function submit(q){if(locked||$("#submit").disabled)return;let ok,answer;if(q.type==="match"){ok=pairs.every((p,i)=>q.pics[p]?.letter===q.letters[i]);answer=q.letters.map((l,i)=>l+" ↔ "+q.pics[pairs[i]].name).join("، ")}else{const picks=[...selected].sort((a,b)=>a-b);ok=picks.length===q.correct.length&&picks.every((p,i)=>p===q.correct[i]);answer=picks.map(i=>q.options[i]).join(" ، ")}locked=true;answers.push({correct:ok,answer});saveDraft();clearVoice();tone(ok);if(!ok&&navigator.vibrate)navigator.vibrate(100);
 fx.className="feedback"+(ok?"":" wrong");fx.innerHTML='<div><div class="icon">'+(ok?"🌟":"💡")+'</div><h2>'+(ok?"أحسنت!":"هذه هي الإجابة الصحيحة")+'</h2>'+solutionHTML(q)+'<button id="next">'+(answers.length===QUESTIONS.length?"🎓 عرض النتيجة":"التالي ←")+'</button></div>';fx.hidden=false;$("#next").onclick=()=>{clearTimeout(timer);render()};timer=setTimeout(render,q.type==="match"?5500:3300);
 }
-function results(record,viewOnly=false){stop();const a=record.answers,count=a.filter(x=>x.correct).length,total=QUESTIONS.length,score=Math.round(count*100/total)/10,grade=rating(score);if(!viewOnly){save(LAST,record);remove(DRAFT)}student=record.name;certData=null;app.innerHTML='<article class="card"><div class="score"><span class="tag">🎉 أتممت التحدّي</span><h1>نتيجة الخبرة اللغوية</h1><div class="name">'+esc(student)+'</div><p>شعبة استعدوا</p><div class="big" dir="ltr">'+scoreText(score)+' / 10</div><div class="level">'+grade+'</div><div class="stats"><span>✅ صحيح: '+count+'</span><span>الأسئلة: '+total+'</span><span>❌ خطأ: '+(total-count)+'</span></div></div><div class="cert"><h2>🎓 شهادة الإنجاز</h2><p class="notice">مدرسة معربا الثانية للإناث · المعلمة شهلا</p><div class="controls"><button class="secondary" id="previewCert">معاينة</button><button class="primary" id="downloadCert">تحميل</button><button class="secondary" id="shareCert">مشاركة</button></div><p class="notice" id="certStatus" role="status"></p><img id="certImage" alt="شهادة إنجاز الخبرة اللغوية" hidden></div><details class="review"><summary>عرض كشف التصحيح</summary>'+QUESTIONS.map((q,i)=>'<div class="reviewRow"><b>'+(i+1)+'. '+esc(title(q))+'</b><br><span class="'+(a[i]?.correct?"right":"wrong")+'">إجابتك: '+esc(a[i]?.answer||"لم تتم الإجابة")+'</span><br>الصواب: '+esc(solution(q))+'</div>').join("")+'</details><button class="primary wide" id="menu">العودة للقائمة</button></article>';
+function results(record,viewOnly=false){stop();const a=record.answers,count=a.filter(x=>x.correct).length,total=QUESTIONS.length,score=Math.round(count*100/total)/10,grade=rating(score);if(!viewOnly){save(LAST,record);remove(DRAFT)}student=record.name;certData=null;app.innerHTML='<article class="card"><div class="score"><span class="tag">🎉 أتممت التحدّي</span><h1>نتيجة الخبرة اللغوية</h1><div class="name">'+esc(student)+'</div><p>شعبة استعدوا</p><div class="big" dir="ltr">'+scoreText(score)+' / 10</div><div class="level">'+grade+'</div><div class="stats"><span>✅ صحيح: '+count+'</span><span>الأسئلة: '+total+'</span><span>❌ خطأ: '+(total-count)+'</span></div></div><div class="cert"><h2>🎓 شهادة تقدير</h2><p class="notice">مدرسة معربا الثانية للإناث · المعلمة شهلا</p><div class="controls"><button class="secondary" id="previewCert">معاينة</button><button class="primary" id="downloadCert">تحميل</button><button class="secondary" id="shareCert">مشاركة</button></div><p class="notice" id="certStatus" role="status"></p><img id="certImage" alt="شهادة تقدير الخبرة اللغوية" hidden></div><details class="review"><summary>عرض كشف التصحيح</summary>'+QUESTIONS.map((q,i)=>'<div class="reviewRow"><b>'+(i+1)+'. '+esc(title(q))+'</b><br><span class="'+(a[i]?.correct?"right":"wrong")+'">إجابتك: '+esc(a[i]?.answer||"لم تتم الإجابة")+'</span><br>الصواب: '+esc(solution(q))+'</div>').join("")+'</details><button class="primary wide" id="menu">العودة للقائمة</button></article>';
 const r={name:student,section:"استعدوا",title:"الخبرة اللغوية",score,grade,correct:count,total};const cert=()=>certData||(certData=certificate(r));$("#previewCert").onclick=()=>{const img=$("#certImage");img.src=cert();img.hidden=!img.hidden;$("#previewCert").textContent=img.hidden?"معاينة":"إخفاء"};$("#downloadCert").onclick=()=>downloadImage(cert(),student);$("#shareCert").onclick=()=>shareImage(cert(),student);$("#menu").onclick=home;window.scrollTo(0,0)
 }
 function certificate(r){
-const W=2480,H=3508,c=document.createElement("canvas");c.width=W;c.height=H;const g=c.getContext("2d");g.direction="rtl";g.textAlign="center";g.textBaseline="middle";const gold="#b88940",lav="#6944a2",navy="#322654",white="#fffdf6";
-const grad=g.createLinearGradient(0,0,W,H);grad.addColorStop(0,"#fffdf6");grad.addColorStop(.48,"#fff9ec");grad.addColorStop(1,"#f5eafa");g.fillStyle=grad;g.fillRect(0,0,W,H);
-function rect(x,y,w,h,r,fill,stroke,lw){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,r);else g.rect(x,y,w,h);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}}
-rect(60,60,W-120,H-120,50,null,navy,24);rect(112,112,W-224,H-224,42,null,gold,10);rect(142,142,W-284,H-284,35,null,"#d9bd87",4);
-function star(x,y,ro,ri,color,turn){g.beginPath();for(let i=0;i<10;i++){let a=-Math.PI/2+i*Math.PI/5+turn,rr=i%2?ri:ro;g[i===0?"moveTo":"lineTo"](x+rr*Math.cos(a),y+rr*Math.sin(a))}g.closePath();g.fillStyle=color;g.fill()}
-function text(t,x,y,size,max,color,weight="bold",outline=null){let fs=size;g.font=weight+" "+fs+"px Tahoma, Arial, sans-serif";while(g.measureText(t).width>max&&fs>35){fs-=3;g.font=weight+" "+fs+"px Tahoma, Arial, sans-serif"}if(outline){g.lineJoin="round";g.strokeStyle=outline;g.lineWidth=Math.max(5,fs*.035);g.strokeText(t,x,y)}g.fillStyle=color;g.fillText(t,x,y)}
-function line(y,x1=370,x2=W-370){g.strokeStyle="#d8b974";g.lineWidth=6;g.beginPath();g.moveTo(x1,y);g.lineTo(x2,y);g.stroke()}
-for(const [x,y,s] of [[270,270,58],[W-270,270,58],[270,H-270,58],[W-270,H-270,58]]){star(x,y,s,s*.42,gold,0);g.strokeStyle="#dac092";g.lineWidth=7;g.beginPath();g.arc(x,y,102,0,2*Math.PI);g.stroke();star(x+92,y+92,21,9,"#9d75c9",0)}
-text("مدرسة معربا الثانية للإناث",W/2,290,84,1850,navy);text("شعبة استعدوا  ·  الخبرة اللغوية",W/2,425,65,1820,lav,"normal");line(545);
-g.beginPath();g.arc(W/2,785,190,0,2*Math.PI);g.fillStyle="#f0dfb0";g.fill();g.strokeStyle=gold;g.lineWidth=14;g.stroke();g.beginPath();g.arc(W/2,785,160,0,2*Math.PI);g.fillStyle=navy;g.fill();star(W/2,785,117,48,"#f6d06e",0);star(W/2-270,795,40,17,gold,0);star(W/2+270,795,40,17,gold,0);
-text("شهادة إنجاز",W/2,1115,175,2040,navy);text("تقديراً للجهد والمثابرة في الخبرة اللغوية",W/2,1315,67,1880,lav,"normal");text("تُمنَحُ للطالب / الطالبة",W/2,1450,58,1800,navy,"normal");
-rect(250,1550,W-500,340,68,"#f2e8fb","#d6b88d",7);g.font="bold 120px Tahoma, Arial, sans-serif";if(g.measureText(r.name).width<=W-650)text(r.name,W/2,1715,155,W-650,navy,"bold","#d4b26b");else{let words=r.name.split(" "),left="",right="";for(const word of words){if(g.measureText(left+" "+word).width<W-650&&!right)left+=(left?" ":"")+word;else right+=(right?" ":"")+word}if(right){text(left||r.name,W/2,1660,110,W-650,navy,"bold","#d4b26b");text(right,W/2,1780,110,W-650,navy,"bold","#d4b26b")}else text(r.name,W/2,1715,120,W-650,navy,"bold","#d4b26b")}text("الشُّعبة: "+r.section,W/2,1970,70,1800,navy);text(r.title,W/2,2090,78,1800,lav);
-rect(520,2220,W-1040,500,120,navy,gold,14);g.direction="ltr";text(scoreText(r.score)+" / 10",W/2,2425,245,1310,"#fadd8e");g.direction="rtl";text(r.grade,W/2,2630,84,1330,"#ffffff");
-text(r.score>=8?"نجمةٌ تتألّقُ بالعلمِ والاجتهاد!":"كلُّ محاولةٍ خطوةٌ جديدةٌ نحوَ التميّز!",W/2,2885,75,1820,navy);line(3010,340,W-340);
-text("المديرة: سهى",W*.29,3160,70,850,navy);text("المعلّمة: شهلا",W*.71,3160,70,850,navy);text("العام الدراسي 2026 – 2027",W/2,3310,52,1600,lav,"normal");
-return c.toDataURL("image/png");
+ const W=2480,H=3508,c=document.createElement("canvas");c.width=W;c.height=H;
+ const g=c.getContext("2d");g.direction="rtl";g.textAlign="center";g.textBaseline="middle";
+ const deep="#692449",ink="#53304d",pink="#db6797",rose="#b95580",light="#fff0f6",blush="#f6c5db",cream="#fffaf9",gold="#d19a52";
+ const bg=g.createLinearGradient(0,0,W,H);bg.addColorStop(0,"#fff2f7");bg.addColorStop(.45,"#fffdf9");bg.addColorStop(1,"#ffe9f3");g.fillStyle=bg;g.fillRect(0,0,W,H);
+ function rect(x,y,w,h,rad,fill,stroke,lw=5){g.beginPath();if(g.roundRect)g.roundRect(x,y,w,h,rad);else g.rect(x,y,w,h);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}}
+ function oval(x,y,rx,ry,fill,stroke=null,lw=3){g.beginPath();g.ellipse(x,y,rx,ry,0,0,Math.PI*2);if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.stroke()}}
+ function star(x,y,ro,ri,fill,turn=0){g.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5+turn,rr=i%2?ri:ro;g[i?"lineTo":"moveTo"](x+rr*Math.cos(a),y+rr*Math.sin(a))}g.closePath();g.fillStyle=fill;g.fill()}
+ function heart(x,y,s,fill){g.save();g.translate(x,y);g.scale(s,s);g.beginPath();g.moveTo(0,11);g.bezierCurveTo(-22,-8,-9,-23,0,-12);g.bezierCurveTo(9,-23,22,-8,0,11);g.fillStyle=fill;g.fill();g.restore()}
+ function cloud(x,y,s,fill){g.save();g.translate(x,y);g.scale(s,s);g.beginPath();g.moveTo(-86,22);g.bezierCurveTo(-115,-3,-94,-35,-65,-33);g.bezierCurveTo(-60,-72,-7,-78,11,-45);g.bezierCurveTo(37,-60,71,-41,72,-11);g.bezierCurveTo(108,-9,112,31,79,39);g.lineTo(-75,39);g.bezierCurveTo(-100,39,-103,24,-86,22);g.fillStyle=fill;g.fill();g.restore()}
+ function text(t,x,y,size,max,color,weight="bold"){let fs=size;g.font=weight+" "+fs+"px Tahoma, Arial, sans-serif";while(g.measureText(t).width>max&&fs>28){fs-=3;g.font=weight+" "+fs+"px Tahoma, Arial, sans-serif"}g.fillStyle=color;g.fillText(t,x,y)}
+ function line(y,x1=380,x2=W-380,color="#e8b0c7"){g.beginPath();g.strokeStyle=color;g.lineWidth=5;g.moveTo(x1,y);g.lineTo(x2,y);g.stroke()}
+ // playful rounded frame and corner decorations
+ rect(55,55,W-110,H-110,102,null,"#db82aa",17);rect(105,105,W-210,H-210,76,null,"#f5c8dd",6);
+ g.save();g.globalAlpha=.95;oval(70,50,320,215,"#f2b6d1");oval(W-30,60,325,230,"#eda2c5");oval(0,H-40,330,230,"#eaa0c2");oval(W,H-5,385,200,"#f0bad4");g.restore();
+ for(const [x,y,sz] of [[195,495,35],[W-220,490,34],[210,2040,29],[W-200,2005,28],[220,2865,31],[W-215,2835,32]])star(x,y,sz,sz*.42,"#e0a859");
+ heart(270,240,2.2,"#cf5e95");heart(W-265,240,2.2,"#cf5e95");
+ cloud(405,1010,1.25,"#f7ccdf");cloud(W-415,1085,1.35,"#f1b6d3");
+ star(632,1200,48,20,"#f0c874");star(W-665,1170,38,16,"#f0c874");star(840,815,31,13,"#e6b657");star(W-865,795,31,13,"#e6b657");
+ text("مدرسة معربا الثانية للإناث",W/2,270,83,1820,deep);
+ text("شعبة استعدوا  •  الخبرة اللغوية",W/2,390,67,1800,rose,"bold");
+ line(480,620,W-620);text("شهادة تقدير",W/2,625,180,2020,deep);
+ // Illustration of a smiling little graduate, drawn as original vector artwork
+ g.save();g.translate(W/2-300,700);g.scale(1,1);
+ const hair="#8e533d",hairDark="#654035",skin="#ffd6bd",skinEdge="#b97767",robe="#7f3a65",robeDark="#5e294c",collar="#ffd394";
+ function path(fn,fill,stroke=null,lw=4){g.beginPath();fn(g);g.closePath();if(fill){g.fillStyle=fill;g.fill()}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.lineJoin="round";g.stroke()}}
+ oval(300,730,236,34,"#edc5d7");
+ // hair behind head and shoulders
+ path(a=>{a.moveTo(124,310);a.bezierCurveTo(83,431,94,565,72,605);a.bezierCurveTo(145,627,188,586,300,602);a.bezierCurveTo(416,584,461,630,529,604);a.bezierCurveTo(488,539,524,414,478,306);a.bezierCurveTo(435,181,167,170,124,310)},hair,hairDark,7);
+ // feet and gown
+ rect(194,676,73,62,20,"#fcdbca",skinEdge,5);rect(332,676,73,62,20,"#fcdbca",skinEdge,5);oval(224,730,46,19,robeDark);oval(374,730,46,19,robeDark);
+ path(a=>{a.moveTo(211,444);a.quadraticCurveTo(157,457,131,527);a.lineTo(94,638);a.quadraticCurveTo(118,663,170,641);a.lineTo(187,581);a.lineTo(156,689);a.quadraticCurveTo(300,720,444,689);a.lineTo(413,581);a.lineTo(430,641);a.quadraticCurveTo(480,663,506,638);a.lineTo(470,527);a.quadraticCurveTo(441,459,389,444);a.lineTo(300,459)},robe,robeDark,7);
+ oval(118,642,25,22,skin,skinEdge,4);oval(482,642,25,22,skin,skinEdge,4);
+ rect(264,399,72,73,18,skin,skinEdge,4);
+ path(a=>{a.moveTo(218,458);a.lineTo(300,555);a.lineTo(382,458);a.lineTo(354,445);a.lineTo(300,512);a.lineTo(246,445)},collar,robeDark,5);
+ path(a=>{a.moveTo(265,453);a.lineTo(300,496);a.lineTo(335,453);a.lineTo(300,479)},"#fff5eb",robeDark,3);
+ // round face, ears and soft bangs
+ oval(128,343,33,43,skin,skinEdge,5);oval(472,343,33,43,skin,skinEdge,5);
+ oval(300,334,171,168,skin,skinEdge,6);
+ path(a=>{a.moveTo(132,302);a.bezierCurveTo(130,200,172,164,300,156);a.bezierCurveTo(427,163,478,207,473,305);a.bezierCurveTo(426,277,421,299,411,314);a.bezierCurveTo(386,274,366,303,351,309);a.bezierCurveTo(331,271,313,306,300,315);a.bezierCurveTo(276,269,261,305,242,314);a.bezierCurveTo(215,274,194,308,182,310);a.bezierCurveTo(160,286,138,309,132,302)},hair,hairDark,6);
+ // eyes, highlights, blush and smile
+ oval(233,346,22,31,"#553544");oval(367,346,22,31,"#553544");oval(225,334,7,9,"#fffdfa");oval(359,334,7,9,"#fffdfa");oval(191,386,27,12,"#eba3a6");oval(409,386,27,12,"#eba3a6");
+ g.beginPath();g.strokeStyle="#8d4f51";g.lineWidth=6;g.lineCap="round";g.moveTo(280,403);g.quadraticCurveTo(300,426,323,403);g.stroke();
+ g.beginPath();g.strokeStyle="#bb846f";g.lineWidth=4;g.moveTo(300,363);g.quadraticCurveTo(292,379,305,380);g.stroke();
+ // cap and tassel
+ path(a=>{a.moveTo(135,165);a.bezierCurveTo(157,110,441,110,465,165);a.lineTo(467,235);a.quadraticCurveTo(300,170,133,235);a.lineTo(135,165)},robeDark,"#48233e",6);
+ path(a=>{a.moveTo(45,140);a.lineTo(300,24);a.lineTo(555,140);a.lineTo(300,252)},robeDark,"#48233e",7);
+ path(a=>{a.moveTo(45,140);a.lineTo(300,24);a.lineTo(555,140);a.lineTo(300,225)},"#89486e","#48233e",5);
+ oval(300,137,13,9,collar);g.beginPath();g.strokeStyle="#e5ac60";g.lineWidth=8;g.lineCap="round";g.moveTo(300,139);g.lineTo(480,161);g.lineTo(480,257);g.stroke();path(a=>{a.moveTo(480,250);a.lineTo(465,300);a.quadraticCurveTo(480,309,495,300);a.lineTo(480,250)},collar,"#bb8547",4);
+ // little medal on gown
+ oval(300,566,22,22,"#f2ca74","#c79443",4);star(300,566,14,6,"#b3733f");
+ g.restore();
+ text("تُمنَحُ هذه الشهادة للطالبة",W/2,1530,74,1860,ink);
+ rect(235,1635,W-470,310,68,"#fbe2ee","#e7a9c3",7);
+ g.font="bold 120px Tahoma, Arial, sans-serif";if(g.measureText(r.name).width<=W-620){text(r.name,W/2,1790,153,W-610,deep)}else{let first="",second="";for(const w of r.name.split(" ")){if(!second&&g.measureText(first+" "+w).width<W-610){first+=(first?" ":"")+w}else second+=(second?" ":"")+w}if(first&&second){text(first,W/2,1735,105,W-610,deep);text(second,W/2,1848,105,W-610,deep)}else text(r.name,W/2,1790,113,W-610,deep)}
+ text("النتيجة في الخبرة اللغوية",W/2,2075,72,1840,ink);
+ rect(445,2170,W-890,430,100,"#c65e90","#9d3f70",8);
+ star(570,2380,47,20,"#ffda9b");star(W-570,2380,47,20,"#ffda9b");
+ g.direction="ltr";text(scoreText(r.score)+" / 10",W/2,2330,240,1180,"#fff9f4");g.direction="rtl";text(r.grade,W/2,2503,76,1320,"#fff9f4");
+ text(r.score>=8?"تهانينا لكِ على مستواكِ الرائع!":"أحسنتِ المحاولة، واصلي التعلّم!",W/2,2745,78,1920,deep);
+ text("مع أطيب أمنياتنا لكِ بالمزيد من النجاح والتوفيق.",W/2,2860,62,1930,ink,"normal");line(2980,300,W-300);
+ text("المعلّمة: شهلا",W*.72,3110,76,860,deep);text("المديرة: سهى",W*.28,3110,76,860,deep);
+ text("العام الدراسي 2026 – 2027",W/2,3290,55,1600,rose,"normal");
+ return c.toDataURL("image/png");
 }
 function fileName(n){return "شهادة-"+String(n).replace(/[\\/:*?"<>|]/g,"-")+".png"}
 function pngFile(data,n){let bytes=Uint8Array.from(atob(data.split(",")[1]),c=>c.charCodeAt(0));return new File([bytes],fileName(n),{type:"image/png"})}
 function downloadImage(data,n){let a=document.createElement("a"),url=URL.createObjectURL(pngFile(data,n));a.href=url;a.download=fileName(n);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);document.getElementById("certStatus").textContent="تم طلب حفظ صورة الشهادة. إن لم يبدأ التنزيل، افتح المعاينة واضغط مطولاً على الصورة لحفظها."}
-async function shareImage(data,n){try{let file=pngFile(data,n);if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"شهادة إنجاز اللغة العربية"});return}}catch(err){if(err&&err.name==="AbortError")return}downloadImage(data,n)}
+async function shareImage(data,n){try{let file=pngFile(data,n);if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:"شهادة تقدير الخبرة اللغوية"});return}}catch(err){if(err&&err.name==="AbortError")return}downloadImage(data,n)}
 
 home();
 </script></body></html>
